@@ -1,0 +1,321 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// ---------------------------------------------------------------- config
+const params = new URLSearchParams(location.search);
+const WS_URL = params.get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host || "localhost:8080"}/ws`;
+const VSCALE = parseFloat(params.get("vscale") || "1.5"); // vertical exaggeration
+const LOOPS_PER_SEC = 22.4;
+const FLAG = { FLYING: 1, BURROWED: 2, BUILDING: 4, SNAPSHOT: 8, CLOAKED: 16 };
+const PLAYER_COLORS = { 1: 0xe5484d, 2: 0x3b82f6, 3: 0x2fbf71, 4: 0xd6a72e, 16: 0x9aa3b2 };
+const MAX_INSTANCES = 4000;
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0d12);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 2000);
+camera.position.set(0, 140, 140);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.48;
+
+scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2418, 1.1));
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+const world = new THREE.Group(); // everything in SC2 coords lives here
+scene.add(world);
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------------------------------------------------------------- state
+let types = {};
+let map = null; // {w,h,heights(Uint8Array),pathing,base,...}
+let terrainMesh = null;
+let meta = null;
+let lastLoop = 0;
+const units = new Map(); // id -> {from:[x,y,z,f], to:[...], row}
+let current = []; // rows of the latest frame
+let frameAt = performance.now();
+let frameDur = 125;
+
+const decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hgt = (v) => -16 + (32 * v) / 255;
+
+function groundAt(x, y) {
+  if (!map) return 0;
+  const xi = Math.min(map.w - 1, Math.max(0, x | 0));
+  const yi = Math.min(map.h - 1, Math.max(0, y | 0));
+  return hgt(map.heights[yi * map.w + xi]);
+}
+const toY = (z) => (z - (map ? map.base : 0)) * VSCALE;
+
+// ---------------------------------------------------------------- terrain
+function buildTerrain(m) {
+  const w = m.w, h = m.h;
+  const heights = decode(m.height), pathing = decode(m.pathing), placement = decode(m.placement);
+  const [px0, py0, px1, py1] = m.playable;
+  const x0 = Math.max(0, Math.floor(px0) - 1), x1 = Math.min(w, Math.ceil(px1) + 1);
+  const y0 = Math.max(0, Math.floor(py0) - 1), y1 = Math.min(h, Math.ceil(py1) + 1);
+  const inPlay = (x, y) => x >= px0 && x < px1 && y >= py0 && y < py1;
+
+  let base = Infinity, top = -Infinity;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (!pathing[y * w + x] || !inPlay(x, y)) continue;
+    const v = hgt(heights[y * w + x]);
+    base = Math.min(base, v); top = Math.max(top, v);
+  }
+  if (!isFinite(base)) { base = 0; top = 1; }
+  map = { w, h, heights, pathing, placement, base, top, playable: m.playable };
+
+  const H = (x, y) => (x < x0 || y < y0 || x >= x1 || y >= y1) ? null : toY(hgt(heights[y * w + x]));
+  const lowC = new THREE.Color(0x4f4a3f), highC = new THREE.Color(0xb3a888);
+  const rampC = new THREE.Color(0x8f8670), cliffC = new THREE.Color(0x30333b), voidC = new THREE.Color(0x15181e);
+  const cellColor = (x, y) => {
+    const i = y * w + x;
+    if (!inPlay(x, y)) return voidC.clone();
+    if (!pathing[i] && !placement[i]) return cliffC.clone().multiplyScalar(0.9 + 0.2 * ((hgt(heights[i]) - base) / (top - base + 1e-6)));
+    const t = Math.min(1, Math.max(0, (hgt(heights[i]) - base) / (top - base + 1e-6)));
+    const c = lowC.clone().lerp(highC, t);
+    if (!placement[i]) c.lerp(rampC, 0.35);
+    if ((x + y) & 1) c.multiplyScalar(0.96);
+    return c;
+  };
+
+  const pos = [], col = [];
+  const quad = (a, b, c, d, color) => { // a,b,c,d counter-clockwise seen from the front
+    for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(color.r, color.g, color.b); }
+  };
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const hy = H(x, y), c = cellColor(x, y);
+    // top face (three: X = x, Z = -y)
+    quad([x, hy, -y], [x + 1, hy, -y], [x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], c);
+    const wall = c.clone().multiplyScalar(0.62);
+    // east neighbour
+    const he = H(x + 1, y) ?? toY(hgt(0));
+    if (he !== hy) {
+      if (hy > he) quad([x + 1, he, -y], [x + 1, he, -(y + 1)], [x + 1, hy, -(y + 1)], [x + 1, hy, -y], wall);
+      else quad([x + 1, hy, -(y + 1)], [x + 1, hy, -y], [x + 1, he, -y], [x + 1, he, -(y + 1)], cellColor(Math.min(x + 1, w - 1), y).multiplyScalar(0.62));
+    }
+    // north neighbour (y+1 => more negative Z)
+    const hn = H(x, y + 1) ?? toY(hgt(0));
+    if (hn !== hy) {
+      if (hy > hn) quad([x, hn, -(y + 1)], [x + 1, hn, -(y + 1)], [x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], wall.clone().multiplyScalar(1.15));
+      else quad([x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], [x, hn, -(y + 1)], [x + 1, hn, -(y + 1)], cellColor(x, Math.min(y + 1, h - 1)).multiplyScalar(0.7));
+    }
+    // west / south edges of the bounding box
+    if (x === x0) quad([x, toY(hgt(0)), -y], [x, toY(hgt(0)), -(y + 1)], [x, hy, -(y + 1)], [x, hy, -y].map((v, k) => v), c.clone().multiplyScalar(0.5));
+    if (y === y0) quad([x + 1, toY(hgt(0)), -y], [x, toY(hgt(0)), -y], [x, hy, -y], [x + 1, hy, -y], c.clone().multiplyScalar(0.5));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  if (terrainMesh) { world.remove(terrainMesh); terrainMesh.geometry.dispose(); }
+  terrainMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true }));
+  terrainMesh.receiveShadow = true;
+  world.add(terrainMesh);
+
+  // centre the playable area on the origin and frame it
+  const cx = (px0 + px1) / 2, cy = (py0 + py1) / 2, size = Math.max(px1 - px0, py1 - py0);
+  world.position.set(-cx, 0, cy);
+  controls.target.set(0, 0, 0);
+  camera.position.set(0, size * 0.85, size * 0.75);
+  sun.position.set(-size * 0.4, size * 0.9, size * 0.3);
+  const sc = sun.shadow.camera;
+  sc.left = sc.bottom = -size * 0.75; sc.right = sc.top = size * 0.75; sc.near = 1; sc.far = size * 3;
+  sc.updateProjectionMatrix();
+}
+
+// ---------------------------------------------------------------- unit meshes
+function makeLayer(geometry, opts = {}) {
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({
+    roughness: 0.55, metalness: 0.1, ...opts }), MAX_INSTANCES);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  world.add(mesh);
+  return mesh;
+}
+const up = (g, y) => { g.translate(0, y, 0); return g; };
+const layers = {
+  ground: makeLayer(up(new THREE.CylinderGeometry(0.7, 1, 1, 14), 0.5)),
+  struct: makeLayer(up(new THREE.BoxGeometry(1, 1, 1), 0.5)),
+  air: makeLayer(new THREE.OctahedronGeometry(1)),
+  mineral: makeLayer(up(new THREE.OctahedronGeometry(1, 0), 0.7), { emissive: 0x0b4c66, roughness: 0.25 }),
+  geyser: makeLayer(up(new THREE.CylinderGeometry(1, 1.15, 0.6, 12), 0.3), { emissive: 0x0d3a12 }),
+  rock: makeLayer(up(new THREE.DodecahedronGeometry(1), 0.5), { roughness: 1 }),
+  bar: makeLayer(new THREE.BoxGeometry(1, 0.18, 0.18), { roughness: 1 }),
+};
+layers.bar.castShadow = false;
+// the unit's "nose" so facing reads at a glance
+const noseGeo = new THREE.ConeGeometry(0.35, 0.8, 8);
+noseGeo.rotateZ(-Math.PI / 2); noseGeo.translate(1.05, 0.55, 0);
+layers.nose = makeLayer(noseGeo);
+
+function category(row) {
+  const [, type, owner, , , , , , , flags] = row;
+  const t = types[type] || ["", 0];
+  if (owner === 16 || owner === 0) {
+    if (/Mineral/i.test(t[0])) return "mineral";
+    if (/Geyser|Vespene/i.test(t[0])) return "geyser";
+    return "rock";
+  }
+  if (flags & FLAG.FLYING) return "air";
+  return t[1] ? "struct" : "ground";
+}
+
+const tmp = new THREE.Object3D();
+const color = new THREE.Color();
+const white = new THREE.Color(0xffffff), dark = new THREE.Color(0x0b0d12);
+const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
+
+function render() {
+  const t = Math.min(1, (performance.now() - frameAt) / frameDur);
+  for (const k in layers) layers[k].count = 0;
+
+  for (const row of current) {
+    const u = units.get(row[0]);
+    if (!u) continue;
+    const [fx, fy, fz, ff] = u.from, [tx, ty, tz, tf] = u.to;
+    const x = fx + (tx - fx) * t, y = fy + (ty - fy) * t;
+    let z = fz + (tz - fz) * t;
+    const facing = lerpAngle(ff, tf, t);
+    const [, type, owner, , , , , r0, hp, flags] = row;
+    const r = Math.max(0.3, r0);
+    const cat = category(row);
+    if (cat === "air") z = Math.max(z, groundAt(x, y) + 3);
+    const Y = toY(z);
+
+    color.setHex(PLAYER_COLORS[owner] ?? 0xcccccc);
+    if (cat === "mineral") color.setHex(0x5fd3ff);
+    if (cat === "geyser") color.setHex(0x4cc35a);
+    if (cat === "rock") color.setHex(0x6f6a60);
+    if (flags & FLAG.BUILDING) color.lerp(white, 0.45);
+    if (flags & FLAG.CLOAKED) color.lerp(dark, 0.5);
+    if (flags & FLAG.SNAPSHOT) color.multiplyScalar(0.5);
+
+    tmp.position.set(x, Y, -y);
+    tmp.rotation.set(0, facing, 0);
+    let top = 1;
+    switch (cat) {
+      case "ground": tmp.scale.set(r, r * 1.5 + 0.2, r); top = r * 1.5 + 0.2; if (flags & FLAG.BURROWED) tmp.scale.y *= 0.2; break;
+      case "struct": tmp.scale.set(r * 1.6, r * 0.7 + 0.5, r * 1.6); tmp.rotation.y = 0; top = r * 0.7 + 0.5; break;
+      case "air": tmp.scale.set(r, r * 0.55, r); top = r * 0.6; break;
+      case "mineral": tmp.scale.set(r * 0.9, r * 1.2, r * 0.6); tmp.rotation.y = 0.4; break;
+      case "geyser": tmp.scale.set(r * 0.85, 1, r * 0.85); break;
+      case "rock": tmp.scale.setScalar(r * 0.8); break;
+    }
+    tmp.updateMatrix();
+    const L = layers[cat];
+    L.setMatrixAt(L.count, tmp.matrix); L.setColorAt(L.count, color); L.count++;
+
+    if (cat === "ground" || cat === "air") { // facing nose
+      tmp.scale.set(r, r, r);
+      if (cat === "air") tmp.position.y -= r * 0.55;
+      tmp.updateMatrix();
+      const N = layers.nose;
+      N.setMatrixAt(N.count, tmp.matrix); N.setColorAt(N.count, color.clone().lerp(white, 0.3)); N.count++;
+    }
+    if (owner >= 1 && owner <= 8 && hp < 0.995) { // health bar
+      const bw = Math.max(1, r * 2) * hp;
+      tmp.position.set(x - (Math.max(1, r * 2) - bw) / 2, Y + top + (cat === "air" ? 0.6 : 0.5), -y);
+      tmp.rotation.set(0, 0, 0); tmp.scale.set(bw, 1, 1); tmp.updateMatrix();
+      const B = layers.bar;
+      color.setHSL(0.33 * hp, 0.85, 0.5);
+      B.setMatrixAt(B.count, tmp.matrix); B.setColorAt(B.count, color); B.count++;
+    }
+  }
+  for (const k in layers) {
+    layers[k].instanceMatrix.needsUpdate = true;
+    if (layers[k].instanceColor) layers[k].instanceColor.needsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------- HUD
+const $ = (id) => document.getElementById(id);
+function updateHud() {
+  $("clock").textContent = (() => { const s = Math.floor(lastLoop / LOOPS_PER_SEC); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; })();
+  if (!meta) return;
+  const counts = {};
+  for (const row of current) {
+    const o = row[2]; if (o < 1 || o > 8) continue;
+    const c = (counts[o] ??= { units: 0, structs: 0 });
+    (types[row[1]]?.[1] ? c.structs++ : c.units++);
+  }
+  $("players").innerHTML = meta.players.map((p) => {
+    const c = counts[p.id] || { units: 0, structs: 0 };
+    const sw = "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0");
+    return `<div class="row"><span class="sw" style="background:${sw}"></span><span class="pname">${esc(p.name)} <span class="cnt">${esc(p.race || "")}</span></span><span class="cnt">${c.units}u · ${c.structs}b</span></div>`;
+  }).join("");
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------------------------------------------------------------- network
+let ws;
+function connect() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; };
+  ws.onclose = () => { $("status").textContent = `disconnected · retrying ${WS_URL}`; $("status").className = "bad"; setTimeout(connect, 1500); };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    switch (msg.type) {
+      case "meta": meta = msg; $("mapname").textContent = msg.map; updateHud(); break;
+      case "types": types = msg.types; break;
+      case "map": buildTerrain(msg); break;
+      case "reset": units.clear(); current = []; break;
+      case "state":
+        $("pause").textContent = msg.paused ? "Play" : "Pause";
+        document.querySelectorAll("[data-speed]").forEach((b) => b.classList.toggle("on", +b.dataset.speed === msg.speed));
+        break;
+      case "frame": {
+        const now = performance.now();
+        frameDur = Math.max(30, Math.min(500, now - frameAt || msg.dt * 1000));
+        frameAt = now;
+        const seen = new Set();
+        for (const row of msg.units) {
+          const id = row[0]; seen.add(id);
+          const to = [row[3], row[4], row[5], row[6]];
+          const u = units.get(id);
+          if (u) {
+            const jump = Math.hypot(to[0] - u.to[0], to[1] - u.to[1]) > 12; // e.g. warp / unload
+            u.from = jump ? to : u.to; u.to = to;
+          } else units.set(id, { from: to, to });
+        }
+        for (const id of units.keys()) if (!seen.has(id)) units.delete(id);
+        current = msg.units;
+        lastLoop = msg.loop;
+        updateHud();
+        break;
+      }
+    }
+  };
+}
+const send = (o) => ws?.readyState === 1 && ws.send(JSON.stringify(o));
+$("pause").onclick = () => send({ cmd: "pause" });
+$("restart").onclick = () => send({ cmd: "restart" });
+document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send({ cmd: "speed", value: +b.dataset.speed })));
+connect();
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  render();
+  renderer.render(scene, camera);
+});
+window.__sc2 = { units, layers, get map() { return map; } }; // for debugging

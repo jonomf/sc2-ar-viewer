@@ -1,0 +1,8 @@
+.venv/
+bridge.log
+__pycache__/
+replays/
+logs/
+supervisor.log
+control.json
+.sc2pid
