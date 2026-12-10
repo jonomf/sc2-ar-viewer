@@ -25,6 +25,9 @@
     padding: 4px 8px; font: inherit; cursor: pointer; }
   button:hover { background: #242c3e; }
   button.on { background: #2f4a7a; border-color: #4a6db0; }
+  #xrnote { font-size: 11px; color: #8b95a7; align-self: center; }
+  #xr:not(:disabled) { background: #2f4a7a; border-color: #4a6db0; }
+  body.xr #hud, body.xr #help { display: none; }
   #help { position: fixed; bottom: 12px; left: 12px; font-size: 11px; color: #6b7588; }
 </style>
 <script type="importmap">
@@ -49,6 +52,7 @@
     <button data-speed="8">8×</button>
     <button id="restart">Restart</button>
   </div>
+  <div id="controls"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
 </div>
 <div id="help">Drag to orbit · right-drag to pan · scroll to zoom</div>
 <script type="module" src="main.js"></script>

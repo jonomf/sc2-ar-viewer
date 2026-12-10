@@ -1,5 +1,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { setupXR } from "./xr.js";
+
+if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
+  const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
+  const dev = new XRDevice(metaQuest3);
+  dev.installRuntime({ forceInstall: true });
+  dev.position.set(0, 1.6, 0.3);
+  window.__iwer = dev;
+}
 
 // ---------------------------------------------------------------- config
 const params = new URLSearchParams(location.search);
@@ -11,7 +20,7 @@ const PLAYER_COLORS = { 1: 0xe5484d, 2: 0x3b82f6, 3: 0x2fbf71, 4: 0xd6a72e, 16: 
 const MAX_INSTANCES = 4000;
 
 // ---------------------------------------------------------------- scene
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -33,8 +42,26 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
 
-const world = new THREE.Group(); // everything in SC2 coords lives here
-scene.add(world);
+const board = new THREE.Group(); // the tabletop: moved/scaled as a whole in XR
+scene.add(board);
+const world = new THREE.Group(); // everything in SC2 coords lives here (centred inside board)
+board.add(world);
+let mapSize = 150;
+const sunDir = new THREE.Vector3(-0.4, 0.9, 0.3);
+let sunScale = -1;
+function updateSun() {
+  board.updateWorldMatrix(true, false);
+  const s = new THREE.Vector3().setFromMatrixScale(board.matrixWorld).x;
+  const c = new THREE.Vector3().setFromMatrixPosition(board.matrixWorld);
+  sun.target.position.copy(c);
+  sun.position.copy(sunDir).multiplyScalar(mapSize * s).add(c);
+  if (Math.abs(s - sunScale) > 1e-6) {
+    sunScale = s;
+    const sc = sun.shadow.camera, half = mapSize * 0.75 * s;
+    sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.near = 0.01 * mapSize * s; sc.far = mapSize * 3 * s;
+    sc.updateProjectionMatrix();
+  }
+}
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
@@ -82,7 +109,8 @@ function buildTerrain(m) {
   if (!isFinite(base)) { base = 0; top = 1; }
   map = { w, h, heights, pathing, placement, base, top, playable: m.playable };
 
-  const H = (x, y) => (x < x0 || y < y0 || x >= x1 || y >= y1) ? null : toY(hgt(heights[y * w + x]));
+  const floor = toY(base) - 1.5; // bottom of the board: a little below the lowest walkable ground
+  const H = (x, y) => (x < x0 || y < y0 || x >= x1 || y >= y1) ? null : Math.max(floor, toY(hgt(heights[y * w + x])));
   const lowC = new THREE.Color(0x4f4a3f), highC = new THREE.Color(0xb3a888);
   const rampC = new THREE.Color(0x8f8670), cliffC = new THREE.Color(0x30333b), voidC = new THREE.Color(0x15181e);
   const cellColor = (x, y) => {
@@ -106,20 +134,20 @@ function buildTerrain(m) {
     quad([x, hy, -y], [x + 1, hy, -y], [x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], c);
     const wall = c.clone().multiplyScalar(0.62);
     // east neighbour
-    const he = H(x + 1, y) ?? toY(hgt(0));
+    const he = H(x + 1, y) ?? floor;
     if (he !== hy) {
       if (hy > he) quad([x + 1, he, -y], [x + 1, he, -(y + 1)], [x + 1, hy, -(y + 1)], [x + 1, hy, -y], wall);
       else quad([x + 1, hy, -(y + 1)], [x + 1, hy, -y], [x + 1, he, -y], [x + 1, he, -(y + 1)], cellColor(Math.min(x + 1, w - 1), y).multiplyScalar(0.62));
     }
     // north neighbour (y+1 => more negative Z)
-    const hn = H(x, y + 1) ?? toY(hgt(0));
+    const hn = H(x, y + 1) ?? floor;
     if (hn !== hy) {
       if (hy > hn) quad([x, hn, -(y + 1)], [x + 1, hn, -(y + 1)], [x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], wall.clone().multiplyScalar(1.15));
       else quad([x + 1, hy, -(y + 1)], [x, hy, -(y + 1)], [x, hn, -(y + 1)], [x + 1, hn, -(y + 1)], cellColor(x, Math.min(y + 1, h - 1)).multiplyScalar(0.7));
     }
     // west / south edges of the bounding box
-    if (x === x0) quad([x, toY(hgt(0)), -y], [x, toY(hgt(0)), -(y + 1)], [x, hy, -(y + 1)], [x, hy, -y].map((v, k) => v), c.clone().multiplyScalar(0.5));
-    if (y === y0) quad([x + 1, toY(hgt(0)), -y], [x, toY(hgt(0)), -y], [x, hy, -y], [x + 1, hy, -y], c.clone().multiplyScalar(0.5));
+    if (x === x0) quad([x, floor, -y], [x, floor, -(y + 1)], [x, hy, -(y + 1)], [x, hy, -y], c.clone().multiplyScalar(0.5));
+    if (y === y0) quad([x + 1, floor, -y], [x, floor, -y], [x, hy, -y], [x + 1, hy, -y], c.clone().multiplyScalar(0.5));
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -133,13 +161,13 @@ function buildTerrain(m) {
 
   // centre the playable area on the origin and frame it
   const cx = (px0 + px1) / 2, cy = (py0 + py1) / 2, size = Math.max(px1 - px0, py1 - py0);
-  world.position.set(-cx, 0, cy);
-  controls.target.set(0, 0, 0);
-  camera.position.set(0, size * 0.85, size * 0.75);
-  sun.position.set(-size * 0.4, size * 0.9, size * 0.3);
-  const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -size * 0.75; sc.right = sc.top = size * 0.75; sc.near = 1; sc.far = size * 3;
-  sc.updateProjectionMatrix();
+  world.position.set(-cx, -floor, cy); // board origin = centre of the board's underside
+  const resized = Math.abs(size - mapSize) > 0.5;
+  mapSize = size; sunScale = -1;
+  if (!xr.presenting) {
+    controls.target.set(0, 0, 0);
+    camera.position.set(0, size * 0.85, size * 0.75);
+  } else if (resized) board.scale.setScalar(0.9 / size);
 }
 
 // ---------------------------------------------------------------- unit meshes
@@ -281,6 +309,7 @@ function connect() {
       case "map": buildTerrain(msg); break;
       case "reset": units.clear(); current = []; break;
       case "state":
+        paused = msg.paused; speed = msg.speed;
         $("pause").textContent = msg.paused ? "Play" : "Pause";
         document.querySelectorAll("[data-speed]").forEach((b) => b.classList.toggle("on", +b.dataset.speed === msg.speed));
         break;
@@ -313,9 +342,37 @@ $("restart").onclick = () => send({ cmd: "restart" });
 document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send({ cmd: "speed", value: +b.dataset.speed })));
 connect();
 
-renderer.setAnimationLoop(() => {
-  controls.update();
+const SPEEDS = [0.5, 1, 2, 4, 8];
+let speed = 1, paused = false;
+const xr = setupXR({
+  renderer, scene, board, camera,
+  mapSize: () => mapSize,
+  send,
+  cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
+  hudInfo,
+  onXR: (on) => { document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
+});
+
+function hudInfo() {
+  const counts = {};
+  for (const row of current) {
+    const o = row[2]; if (o < 1 || o > 8) continue;
+    const c = (counts[o] ??= { units: 0, structs: 0 });
+    (types[row[1]]?.[1] ? c.structs++ : c.units++);
+  }
+  const s = Math.floor(lastLoop / LOOPS_PER_SEC);
+  return {
+    map: meta?.map, paused, speed, clock: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+    players: (meta?.players || []).map((p) => ({ ...p, ...(counts[p.id] || { units: 0, structs: 0 }),
+      color: "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0") })),
+  };
+}
+
+renderer.setAnimationLoop((t, frame) => {
+  if (!xr.presenting) controls.update();
+  xr.update(frame);
+  updateSun();
   render();
   renderer.render(scene, camera);
 });
-window.__sc2 = { units, layers, get map() { return map; } }; // for debugging
+window.__sc2 = { units, layers, board, xr, get map() { return map; }, hudInfo }; // for debugging

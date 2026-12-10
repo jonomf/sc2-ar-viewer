@@ -6,3 +6,4 @@ logs/
 supervisor.log
 control.json
 .sc2pid
+certs/

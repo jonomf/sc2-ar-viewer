@@ -13,6 +13,8 @@ Then open http://localhost:8080 (or http://<this-pc-ip>:8080 from another device
 import argparse
 import asyncio
 import base64
+import contextlib
+import ssl
 import glob
 import json
 import math
@@ -480,14 +482,23 @@ async def main():
     ap.add_argument("--sc2", default=os.environ.get("SC2PATH", DEFAULT_SC2), help="SC2 install folder")
     ap.add_argument("--sc2-port", type=int, default=5000)
     ap.add_argument("--port", type=int, default=8080, help="viewer page + WebSocket stream")
+    ap.add_argument("--https-port", type=int, default=8443, help="same over HTTPS (needed for WebXR on Quest)")
     ap.add_argument("--fps", type=float, default=8, help="state updates per second sent to viewers")
     args = ap.parse_args()
 
     hub = Hub()
-    async with ws_serve(hub.handler, "0.0.0.0", args.port, max_size=None, process_request=serve_static):
+    async with contextlib.AsyncExitStack() as stack:
+        await stack.enter_async_context(
+            ws_serve(hub.handler, "0.0.0.0", args.port, max_size=None, process_request=serve_static))
         ip = lan_ip()
         log(f"viewer:  http://localhost:{args.port}   (other devices: http://{ip}:{args.port})")
-        log(f"stream:  ws://{ip}:{args.port}/ws")
+        cert, key = os.path.join(HERE, "certs", "cert.pem"), os.path.join(HERE, "certs", "key.pem")
+        if os.path.exists(cert) and os.path.exists(key):
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(cert, key)
+            await stack.enter_async_context(
+                ws_serve(hub.handler, "0.0.0.0", args.https_port, max_size=None, process_request=serve_static, ssl=tls))
+            log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
         if args.demo:
             await run_demo(hub, args)
         else:
