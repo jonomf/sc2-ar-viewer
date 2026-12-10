@@ -30,7 +30,8 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0d12);
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 2000);
+// near plane kept tiny so you can push the camera right up against the terrain and units
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.02, 2000);
 camera.position.set(0, 140, 140);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -398,7 +399,10 @@ const xr = setupXR({
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
   hudInfo,
   seekBy: (sec) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(lastLoop + sec * LOOPS_PER_SEC)) }); },
-  onXR: (on) => { document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
+  onXR: (on) => {
+    // in XR, three.js passes camera.near/far to the headset as depthNear/depthFar (metres): 5 mm lets you lean right in
+    camera.near = on ? 0.005 : 0.02; camera.far = on ? 100 : 2000; camera.updateProjectionMatrix();
+    document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
 });
 
 function hudInfo() {
