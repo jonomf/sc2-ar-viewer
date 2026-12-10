@@ -326,7 +326,20 @@ function connect() {
           ? "Left-drag: select · right-click: move/attack · A: attack-move · S: stop · Ctrl+A: army · Space+drag or middle-drag: orbit · scroll: zoom"
           : "Drag to orbit · right-drag to pan · scroll to zoom";
         document.querySelectorAll("#controls [data-speed], #pause").forEach((b) => (b.hidden = !!msg.realtime));
+        $("timeline").hidden = msg.source !== "replay";
+        $("timeline").max = msg.duration || 1;
+        $("replays").hidden = msg.source !== "replay";
+        if (msg.replay) { const o = [...$("replays").options].find((o) => o.value.endsWith(msg.replay)); if (o) $("replays").value = o.value; }
         break;
+      case "replays": {
+        const sel = $("replays");
+        sel.innerHTML = msg.replays.map((r) => `<option value="${esc(r.path)}">${esc(r.name)}</option>`).join("");
+        sel.hidden = !msg.replays.length;
+        if (meta?.replay) sel.value = msg.replays.find((r) => r.path.endsWith(meta.replay))?.path || sel.value;
+        break;
+      }
+      case "seeking": $("status").textContent = "seeking…"; break;
+      case "error": $("eco").innerHTML = `<span class="err">${esc(msg.message)}</span>`; break;
       case "result": $("eco").textContent = "Game over: " + Object.entries(msg.results).map(([k, v]) => `P${k} ${v}`).join(", "); break;
       case "types": types = msg.types; break;
       case "map": buildTerrain(msg); break;
@@ -354,6 +367,8 @@ function connect() {
         current = msg.units;
         eco = msg.eco || null;
         lastLoop = msg.loop;
+        if (!scrubbing) $("timeline").value = msg.loop;
+        if (!$("status").textContent.startsWith("connected")) { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; }
         updateHud();
         break;
       }
@@ -363,6 +378,10 @@ function connect() {
 const send = (o) => ws?.readyState === 1 && ws.send(JSON.stringify(o));
 $("pause").onclick = () => send({ cmd: "pause" });
 $("restart").onclick = () => send({ cmd: "restart" });
+let scrubbing = false;
+$("timeline").addEventListener("input", () => { scrubbing = true; const s = Math.floor($("timeline").value / LOOPS_PER_SEC); $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; });
+$("timeline").addEventListener("change", () => { scrubbing = false; send({ cmd: "seek", loop: +$("timeline").value }); });
+$("replays").addEventListener("change", () => { send({ cmd: "load", path: $("replays").value }); $("status").textContent = "loading replay…"; });
 document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send({ cmd: "speed", value: +b.dataset.speed })));
 connect();
 
@@ -378,6 +397,7 @@ const xr = setupXR({
   send,
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
   hudInfo,
+  seekBy: (sec) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(lastLoop + sec * LOOPS_PER_SEC)) }); },
   onXR: (on) => { document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
 });
 

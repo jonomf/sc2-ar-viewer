@@ -28,6 +28,11 @@
   #xrnote { font-size: 11px; color: #8b95a7; align-self: center; }
   #xr:not(:disabled) { background: #2f4a7a; border-color: #4a6db0; }
   body.xr #hud, body.xr #help { display: none; }
+  #timeline { width: 100%; margin: 6px 0 0; accent-color: #4a6db0; }
+  #replays { width: 100%; margin-top: 8px; background: #1b2130; color: #d8dde6; border: 1px solid #2c3446; border-radius: 6px; padding: 4px; font: inherit; }
+  #tip { position: fixed; pointer-events: none; background: rgba(12,15,22,.9); border: 1px solid #2c3446; border-radius: 6px;
+    padding: 3px 7px; font-size: 12px; display: none; z-index: 6; white-space: nowrap; }
+  .err { color: #ff8a80; }
   #help { position: fixed; bottom: 12px; left: 12px; font-size: 11px; color: #6b7588; }
 </style>
 <script type="importmap">
@@ -43,6 +48,7 @@
   <div id="status" class="bad">disconnected</div>
   <div id="players"></div>
   <div id="clock">0:00</div>
+  <input id="timeline" type="range" min="0" max="1" value="0" step="1">
   <div id="eco" class="cnt"></div>
   <div id="sel" class="cnt"></div>
   <div id="controls">
@@ -55,7 +61,9 @@
     <button id="restart">Restart</button>
   </div>
   <div id="controls"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
+  <select id="replays" title="Pick a replay"></select>
 </div>
+<div id="tip"></div>
 <div id="help">Drag to orbit · right-drag to pan · scroll to zoom</div>
 <script type="module" src="main.js"></script>
 </body>

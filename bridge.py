@@ -50,12 +50,14 @@ class Hub:
         self.restart_requested = False
         self.commands = []
         self.tags = TagMap()
+        self.load_request = None   # replay path to switch to
+        self.seek_request = None   # game loop to jump to
 
     async def handler(self, ws):
         self.clients.add(ws)
         log(f"viewer connected ({len(self.clients)} total)")
         try:
-            for key in ("meta", "map", "types"):
+            for key in ("replays", "meta", "map", "types"):
                 if key in self.cached:
                     await ws.send(self.cached[key])
             await ws.send(json.dumps(self.state_msg()))
@@ -74,6 +76,11 @@ class Hub:
                 elif cmd == "command":
                     self.commands.append(msg)
                     continue
+                elif cmd == "load" and msg.get("path"):
+                    self.load_request = msg["path"]
+                    self.restart_requested = True
+                elif cmd == "seek":
+                    self.seek_request = int(msg.get("loop", 0))
                 await self.broadcast(self.state_msg())
         except Exception:
             pass
@@ -203,6 +210,7 @@ class SC2:
         if data_version:
             args += ["-dataVersion", data_version]
         log(f"launching SC2 build {build} on port {self.port}")
+        self.build = build
         self.proc = subprocess.Popen(args, cwd=os.path.join(self.root, "Support64"))
         with open(os.path.join(HERE, ".sc2pid"), "w") as f:
             f.write(str(self.proc.pid))
@@ -242,6 +250,18 @@ class SC2:
             except Exception:
                 self.proc.kill()
         self.proc = None
+
+
+def list_replays(limit=60):
+    home = os.path.expanduser("~")
+    pats = [os.path.join(home, "Documents", "StarCraft II", "Accounts", "**", "*.SC2Replay"),
+            os.path.join(home, "OneDrive*", "Documents", "StarCraft II", "Accounts", "**", "*.SC2Replay"),
+            os.path.join(HERE, "replays", "*.SC2Replay")]
+    files = set()
+    for p in pats:
+        files.update(glob.glob(p, recursive=True))
+    files = sorted(files, key=lambda f: (os.path.getmtime(f), f), reverse=True)[:limit]
+    return [{"path": f, "name": os.path.splitext(os.path.basename(f))[0], "kb": os.path.getsize(f) // 1024} for f in files]
 
 
 def find_newest_replay():
@@ -372,6 +392,19 @@ async def stream_loop(hub, game, sc, args, realtime=False):
                 if bad and action_errors < 20:
                     action_errors += 1
                     log(f"action results: {bad}")
+        if hub.seek_request is not None and not realtime:
+            target, hub.seek_request = hub.seek_request, None
+            cur = (await game.req(observation=sc.RequestObservation())).observation.observation.game_loop
+            if target < cur:
+                return "seek:%d" % target          # caller restarts the replay, then fast-forwards
+            await hub.broadcast({"type": "seeking", "loop": target})
+            while cur < target:
+                n = min(2240, target - cur)
+                r = await game.req(step=sc.RequestStep(count=n))
+                cur += n
+                if r.status == ended:
+                    return "ended"
+            next_t = time.monotonic()
         if hub.paused and not realtime:
             await asyncio.sleep(0.05)
             next_t = time.monotonic()
@@ -402,21 +435,37 @@ async def run_sc2(hub, args):
     replay = args.replay or find_newest_replay()
     if not replay:
         sys.exit("No replay found. Pass one: python bridge.py path\\to\\game.SC2Replay (or try --demo / --live)")
-    replay = os.path.abspath(replay)
-    log(f"replay: {replay}")
-
+    await hub.broadcast({"type": "replays", "replays": list_replays()}, cache=True)
     game = SC2(args.sc2, args.sc2_port)
     game.sc = sc
+    build = await game.launch()
     try:
-        build = await game.launch()
+        while True:
+            hub.load_request = None
+            replay = await play_replay(hub, game, sc, data_pb2, common_pb2, args, os.path.abspath(replay), build)
+            build = game.build
+    finally:
+        await game.close()
+
+
+async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
+    """Play one replay until the viewer asks for another; returns the next replay path."""
+    log(f"replay: {replay}")
+    if True:
         info = (await game.req(replay_info=sc.RequestReplayInfo(replay_path=replay))).replay_info
         log(f"map: {info.map_name}  replay build {info.base_build}  length {info.game_duration_seconds:.0f}s")
         if info.base_build != build:
             vers = game.versions()
             if info.base_build not in vers:
-                sys.exit(f"This replay is from build {info.base_build}, which isn't installed "
-                         f"(have {sorted(vers)}). Try a replay from the current patch.")
-            await game.launch(info.base_build, info.data_version)
+                msg = (f"{os.path.basename(replay)} is from game build {info.base_build}, which isn't installed "
+                       f"(have {sorted(vers)}). Pick a newer replay.")
+                log(msg)
+                await hub.broadcast({"type": "error", "message": msg})
+                hub.load_request = None
+                while not hub.load_request:
+                    await asyncio.sleep(0.2)
+                return hub.load_request
+            build = await game.launch(info.base_build, info.data_version)
 
         players = []
         for p in info.player_info:
@@ -428,7 +477,8 @@ async def run_sc2(hub, args):
                              "duration": info.game_duration_loops, "source": "replay",
                              "replay": os.path.basename(replay)}, cache=True)
 
-        while True:  # one iteration per playthrough (restart / loop at end)
+        seek_to = None
+        while True:  # one iteration per playthrough (restart / loop at end / seek backwards)
             hub.restart_requested = False
             opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
                                        show_burrowed_shadows=True, raw_crop_to_playable_area=False)
@@ -436,12 +486,19 @@ async def run_sc2(hub, args):
                 replay_path=replay, observed_player_id=1, options=opts,
                 disable_fog=True, realtime=False))
             await send_map_and_types(hub, game, sc, data_pb2, info.map_name)
+            await hub.broadcast({"type": "reset"})
+            if seek_to:
+                hub.seek_request, seek_to = seek_to, None
             reason = await stream_loop(hub, game, sc, args)
+            if hub.load_request:
+                await hub.broadcast({"type": "reset"})
+                return hub.load_request
+            if reason.startswith("seek:"):
+                seek_to = int(reason[5:])
+                continue
             log("replay finished" if reason == "ended" else "restarting")
             await hub.broadcast({"type": "reset"})
             await asyncio.sleep(1)
-    finally:
-        await game.close()
 
 
 def find_cached_map(name):

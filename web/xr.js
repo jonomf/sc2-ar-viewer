@@ -6,7 +6,7 @@
 //   - When you can command (live game / demo), point at the board with trigger / pinch:
 //       tap your unit: select it · drag across the ground: box-select · tap ground or enemy: move / attack
 //       right A: select army · right B: clear selection
-//   - Left X: pause or play · left Y: cycle speed · thumbstick click: place again
+//   - Left X: pause or play · left Y: cycle speed · left stick ←/→: seek 30 s · thumbstick click: place again
 import * as THREE from "three";
 
 const TABLE_WIDTH = 0.9; // metres across the playable area when first placed
@@ -260,6 +260,12 @@ export function setupXR(ctx) {
       if (pressed(src, 4)) { if (right && cmd?.can()) cmd.selectArmy(); else if (!right) ctx.send({ cmd: "pause" }); }  // A / X
       if (pressed(src, 5)) { if (right && cmd?.can()) ctx.selected.clear(); else if (!right) ctx.cycleSpeed(); }       // B / Y
       if (pressed(src, 3)) { placed = false; }                // thumbstick click: re-place
+      if (!right) {                                           // left thumbstick: seek ±30 s in replays
+        const ax = src.gamepad.axes?.[2] || 0, key = "seek";
+        const was = prevButtons.get(key) || 0, dir = ax > 0.7 ? 1 : ax < -0.7 ? -1 : 0;
+        if (dir && dir !== was) ctx.seekBy?.(dir * 30);
+        prevButtons.set(key, dir);
+      }
     }
     for (const h of hands) {
       if (!h.source || h.source.hand || !placed) continue;

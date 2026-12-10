@@ -171,6 +171,22 @@ export function setupCommands(ctx) {
       return p.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
     }, d.shift);
   });
+  // hover tooltip: unit name, owner, health
+  const tip = document.getElementById("tip");
+  let tipAt = 0;
+  dom.addEventListener("pointermove", (e) => {
+    if (drag || renderer.xr.isPresenting || !tip) return;
+    const now = performance.now();
+    if (now - tipAt < 60) return;
+    tipAt = now;
+    const row = pickScreen(e).unit;
+    if (!row) { tip.style.display = "none"; return; }
+    const owner = ctx.meta()?.players?.find((p) => p.id === row[2]);
+    const name = typeOf(row)[0].replace(/([a-z])([A-Z])/g, "$1 $2");
+    tip.textContent = `${name}${owner ? " · " + owner.name : ""}${row[2] >= 1 && row[2] <= 8 ? " · " + Math.round(row[8] * 100) + "%" : ""}`;
+    Object.assign(tip.style, { display: "block", left: e.clientX + 14 + "px", top: e.clientY + 10 + "px" });
+  });
+  dom.addEventListener("pointerleave", () => { if (tip) tip.style.display = "none"; });
   dom.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (!can() || renderer.xr.isPresenting) return;
