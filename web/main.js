@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { setupXR } from "./xr.js";
+import { setupCommands } from "./command.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
   const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
@@ -75,6 +76,7 @@ let map = null; // {w,h,heights(Uint8Array),pathing,base,...}
 let terrainMesh = null;
 let meta = null;
 let lastLoop = 0;
+let eco = null;
 const units = new Map(); // id -> {from:[x,y,z,f], to:[...], row}
 let current = []; // rows of the latest frame
 let frameAt = performance.now();
@@ -192,6 +194,10 @@ const layers = {
   bar: makeLayer(new THREE.BoxGeometry(1, 0.18, 0.18), { roughness: 1 }),
 };
 layers.bar.castShadow = false;
+layers.sel = makeLayer(new THREE.RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), { roughness: 1, emissive: 0x1f7a3a });
+layers.sel.castShadow = false;
+const selColor = new THREE.Color(0x45e27a);
+const selected = new Set();
 // the unit's "nose" so facing reads at a glance
 const noseGeo = new THREE.ConeGeometry(0.35, 0.8, 8);
 noseGeo.rotateZ(-Math.PI / 2); noseGeo.translate(1.05, 0.55, 0);
@@ -230,6 +236,13 @@ function render() {
     const cat = category(row);
     if (cat === "air") z = Math.max(z, groundAt(x, y) + 3);
     const Y = toY(z);
+    u.pos = [x, y, Y, r, cat];
+    if (selected.has(row[0])) {
+      tmp.position.set(x, (cat === "air" ? toY(groundAt(x, y)) : Y) + 0.08, -y);
+      tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(r * 1.35 + 0.15); tmp.updateMatrix();
+      const S = layers.sel;
+      S.setMatrixAt(S.count, tmp.matrix); S.setColorAt(S.count, selColor); S.count++;
+    }
 
     color.setHex(PLAYER_COLORS[owner] ?? 0xcccccc);
     if (cat === "mineral") color.setHex(0x5fd3ff);
@@ -279,6 +292,8 @@ function render() {
 // ---------------------------------------------------------------- HUD
 const $ = (id) => document.getElementById(id);
 function updateHud() {
+  $("eco").textContent = eco ? `⛏ ${eco[0]}   ⛽ ${eco[1]}   ◼ ${eco[2]}/${eco[3]}` : "";
+  $("sel").textContent = selected.size ? `${selected.size} selected` : (meta?.you ? "nothing selected" : "");
   $("clock").textContent = (() => { const s = Math.floor(lastLoop / LOOPS_PER_SEC); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; })();
   if (!meta) return;
   const counts = {};
@@ -304,7 +319,15 @@ function connect() {
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     switch (msg.type) {
-      case "meta": meta = msg; $("mapname").textContent = msg.map; updateHud(); break;
+      case "meta":
+        meta = msg; $("mapname").textContent = msg.map; updateHud();
+        cmd.applyMouseMode();
+        $("help").textContent = msg.you
+          ? "Left-drag: select · right-click: move/attack · A: attack-move · S: stop · Ctrl+A: army · Space+drag or middle-drag: orbit · scroll: zoom"
+          : "Drag to orbit · right-drag to pan · scroll to zoom";
+        document.querySelectorAll("#controls [data-speed], #pause").forEach((b) => (b.hidden = !!msg.realtime));
+        break;
+      case "result": $("eco").textContent = "Game over: " + Object.entries(msg.results).map(([k, v]) => `P${k} ${v}`).join(", "); break;
       case "types": types = msg.types; break;
       case "map": buildTerrain(msg); break;
       case "reset": units.clear(); current = []; break;
@@ -329,6 +352,7 @@ function connect() {
         }
         for (const id of units.keys()) if (!seen.has(id)) units.delete(id);
         current = msg.units;
+        eco = msg.eco || null;
         lastLoop = msg.loop;
         updateHud();
         break;
@@ -342,10 +366,14 @@ $("restart").onclick = () => send({ cmd: "restart" });
 document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send({ cmd: "speed", value: +b.dataset.speed })));
 connect();
 
+const cmd = setupCommands({
+  renderer, camera, world, controls, selected, units, send, scene,
+  meta: () => meta, types: () => types, current: () => current, terrain: () => terrainMesh,
+});
 const SPEEDS = [0.5, 1, 2, 4, 8];
 let speed = 1, paused = false;
 const xr = setupXR({
-  renderer, scene, board, camera,
+  renderer, scene, board, camera, cmd, selected, world,
   mapSize: () => mapSize,
   send,
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
@@ -371,8 +399,9 @@ function hudInfo() {
 renderer.setAnimationLoop((t, frame) => {
   if (!xr.presenting) controls.update();
   xr.update(frame);
+  cmd.update();
   updateSun();
   render();
   renderer.render(scene, camera);
 });
-window.__sc2 = { units, layers, board, xr, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { units, layers, board, xr, cmd, selected, camera, world, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

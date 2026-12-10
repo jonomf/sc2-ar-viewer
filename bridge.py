@@ -48,6 +48,8 @@ class Hub:
         self.paused = False
         self.speed = 1.0
         self.restart_requested = False
+        self.commands = []
+        self.tags = TagMap()
 
     async def handler(self, ws):
         self.clients.add(ws)
@@ -69,6 +71,9 @@ class Hub:
                     self.speed = max(0.25, min(16.0, float(msg.get("value", 1))))
                 elif cmd == "restart":
                     self.restart_requested = True
+                elif cmd == "command":
+                    self.commands.append(msg)
+                    continue
                 await self.broadcast(self.state_msg())
         except Exception:
             pass
@@ -138,11 +143,13 @@ class TagMap:
 
     def __init__(self):
         self.ids = {}
+        self.rev = {}
 
     def __call__(self, tag):
         i = self.ids.get(tag)
         if i is None:
             i = self.ids[tag] = len(self.ids) + 1
+            self.rev[i] = tag
         return i
 
 
@@ -273,11 +280,128 @@ def height_at(heights, w, h, x, y, flip):
     return -16 + 32 * heights[yi * w + xi] / 255
 
 
+ABIL = {"smart": 1, "move": 16, "attack": 3674, "stop": 3665, "hold": 3793}
+
+
+async def send_map_and_types(hub, game, sc, data_pb2, map_name):
+    """Broadcast the 'types' and 'map' messages for the current game."""
+    gi = (await game.req(game_info=sc.RequestGameInfo())).game_info
+    raw = gi.start_raw
+    w, h = raw.map_size.x, raw.map_size.y
+    heights = decode_grid(raw.terrain_height, w, h)
+    pathing = decode_grid(raw.pathing_grid, w, h)
+    placement = decode_grid(raw.placement_grid, w, h)
+
+    dat = (await game.req(data=sc.RequestData(unit_type_id=True))).data
+    structure = data_pb2.Attribute.Value("Structure")
+    types = {u.unit_id: [u.name, 1 if structure in u.attributes else 0] for u in dat.units if u.name}
+    await hub.broadcast({"type": "types", "types": types}, cache=True)
+
+    # Work out grid row orientation by comparing unit z with the height map.
+    obs = (await game.req(observation=sc.RequestObservation())).observation.observation
+    ground = [u for u in obs.raw_data.units if not u.is_flying]
+    err = {}
+    for flip in (False, True):
+        err[flip] = sum(abs(u.pos.z - height_at(heights, w, h, u.pos.x, u.pos.y, flip))
+                        for u in ground) / max(1, len(ground))
+    flip = err[True] < err[False]
+    log(f"height-map check: err normal={err[False]:.2f} flipped={err[True]:.2f} -> flip={flip}")
+    if flip:
+        heights = [heights[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
+        pathing = [pathing[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
+        placement = [placement[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
+
+    pa = raw.playable_area
+    await hub.broadcast({
+        "type": "map", "name": map_name or gi.map_name, "w": w, "h": h,
+        "playable": [pa.p0.x, pa.p0.y, pa.p1.x, pa.p1.y],
+        "height": b64(heights), "pathing": b64(pathing), "placement": b64(placement),
+        "heightCheck": round(min(err.values()), 3),
+    }, cache=True)
+    return gi
+
+
+def pack_units(ob, tags):
+    units = []
+    for u in ob.raw_data.units:
+        flags = ((FLAG_FLYING if u.is_flying else 0) | (FLAG_BURROWED if u.is_burrowed else 0) |
+                 (FLAG_BUILDING if u.build_progress < 1 else 0) |
+                 (FLAG_SNAPSHOT if u.display_type != 1 else 0) |
+                 (FLAG_CLOAKED if u.cloak in (1, 2) else 0))
+        hp_max = u.health_max + u.shield_max
+        hp = (u.health + u.shield) / hp_max if hp_max else 1
+        units.append([tags(u.tag), u.unit_type, u.owner,
+                      round(u.pos.x, 2), round(u.pos.y, 2), round(u.pos.z, 2),
+                      round(u.facing, 2), round(u.radius, 2), round(hp, 2), flags])
+    return units
+
+
+def build_actions(sc, cmds, tags):
+    """Viewer commands -> one RequestAction."""
+    from s2clientprotocol import raw_pb2, common_pb2
+    req = sc.RequestAction()
+    for c in cmds:
+        unit_tags = [tags.rev[i] for i in c.get("units", []) if i in tags.rev]
+        if not unit_tags:
+            continue
+        ab = ABIL.get(c.get("kind", "smart"), 1)
+        cmd = raw_pb2.ActionRawUnitCommand(ability_id=ab, unit_tags=unit_tags, queue_command=bool(c.get("queue")))
+        if c.get("targetUnit") in tags.rev:
+            cmd.target_unit_tag = tags.rev[c["targetUnit"]]
+        elif c.get("target"):
+            cmd.target_world_space_pos.CopyFrom(common_pb2.Point2D(x=float(c["target"][0]), y=float(c["target"][1])))
+        req.actions.add().action_raw.unit_command.CopyFrom(cmd)
+    return req
+
+
+async def stream_loop(hub, game, sc, args, realtime=False):
+    """Step (unless realtime), observe, broadcast; apply viewer commands. Returns the end reason."""
+    tags = hub.tags = TagMap()
+    hub.commands.clear()
+    ended = sc.Status.Value("ended")
+    next_t = time.monotonic()
+    action_errors = 0
+    while not hub.restart_requested:
+        if hub.commands:
+            cmds, hub.commands[:] = list(hub.commands), []
+            req = build_actions(sc, cmds, tags)
+            if req.actions:
+                r = await game.req(action=req)
+                from s2clientprotocol import error_pb2
+                bad = [error_pb2.ActionResult.Name(x) for x in r.action.result if x != 1]
+                if bad and action_errors < 20:
+                    action_errors += 1
+                    log(f"action results: {bad}")
+        if hub.paused and not realtime:
+            await asyncio.sleep(0.05)
+            next_t = time.monotonic()
+            continue
+        if not realtime:
+            steps = max(1, round(LOOPS_PER_SEC * hub.speed / args.fps))
+            resp = await game.req(step=sc.RequestStep(count=steps))
+            if resp.status == ended:
+                return "ended"
+        o = await game.req(observation=sc.RequestObservation())
+        if o.status == ended or o.observation.player_result:
+            results = {r.player_id: sc.Result.Name(r.result) for r in o.observation.player_result}
+            await hub.broadcast({"type": "result", "results": results})
+            log(f"game over: {results}")
+            return "ended"
+        ob = o.observation.observation
+        pc = ob.player_common
+        await hub.broadcast({"type": "frame", "loop": ob.game_loop, "dt": 1 / args.fps,
+                             "units": pack_units(ob, tags),
+                             "eco": [pc.minerals, pc.vespene, pc.food_used, pc.food_cap]})
+        next_t += 1 / args.fps
+        await asyncio.sleep(max(0, next_t - time.monotonic()))
+    return "restart"
+
+
 async def run_sc2(hub, args):
     sc, data_pb2, common_pb2 = load_proto()
     replay = args.replay or find_newest_replay()
     if not replay:
-        sys.exit("No replay found. Pass one: python bridge.py path\\to\\game.SC2Replay (or try --demo)")
+        sys.exit("No replay found. Pass one: python bridge.py path\\to\\game.SC2Replay (or try --demo / --live)")
     replay = os.path.abspath(replay)
     log(f"replay: {replay}")
 
@@ -301,7 +425,8 @@ async def run_sc2(hub, args):
                             "race": common_pb2.Race.Name(pi.race_actual or pi.race_requested),
                             "result": sc.Result.Name(p.player_result.result) if p.player_result.result else None})
         await hub.broadcast({"type": "meta", "map": info.map_name, "players": players,
-                             "duration": info.game_duration_loops, "source": "replay"}, cache=True)
+                             "duration": info.game_duration_loops, "source": "replay",
+                             "replay": os.path.basename(replay)}, cache=True)
 
         while True:  # one iteration per playthrough (restart / loop at end)
             hub.restart_requested = False
@@ -310,75 +435,101 @@ async def run_sc2(hub, args):
             await game.req(start_replay=sc.RequestStartReplay(
                 replay_path=replay, observed_player_id=1, options=opts,
                 disable_fog=True, realtime=False))
-
-            gi = (await game.req(game_info=sc.RequestGameInfo())).game_info
-            raw = gi.start_raw
-            w, h = raw.map_size.x, raw.map_size.y
-            heights = decode_grid(raw.terrain_height, w, h)
-            pathing = decode_grid(raw.pathing_grid, w, h)
-            placement = decode_grid(raw.placement_grid, w, h)
-
-            dat = (await game.req(data=sc.RequestData(unit_type_id=True))).data
-            structure = data_pb2.Attribute.Value("Structure")
-            types = {u.unit_id: [u.name, 1 if structure in u.attributes else 0]
-                     for u in dat.units if u.name}
-            await hub.broadcast({"type": "types", "types": types}, cache=True)
-
-            # Work out grid row orientation by comparing unit z with the height map.
-            obs = (await game.req(observation=sc.RequestObservation())).observation.observation
-            ground = [u for u in obs.raw_data.units if not u.is_flying]
-            err = {}
-            for flip in (False, True):
-                err[flip] = sum(abs(u.pos.z - height_at(heights, w, h, u.pos.x, u.pos.y, flip))
-                                for u in ground) / max(1, len(ground))
-            flip = err[True] < err[False]
-            log(f"height-map check: err normal={err[False]:.2f} flipped={err[True]:.2f} -> flip={flip}")
-            if flip:
-                heights = [heights[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
-                pathing = [pathing[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
-                placement = [placement[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
-
-            pa = raw.playable_area
-            await hub.broadcast({
-                "type": "map", "name": info.map_name, "w": w, "h": h,
-                "playable": [pa.p0.x, pa.p0.y, pa.p1.x, pa.p1.y],
-                "height": b64(heights), "pathing": b64(pathing), "placement": b64(placement),
-                "heightCheck": round(min(err.values()), 3),
-            }, cache=True)
-
-            tags = TagMap()
-            next_t = time.monotonic()
-            while not hub.restart_requested:
-                if hub.paused:
-                    await asyncio.sleep(0.05)
-                    next_t = time.monotonic()
-                    continue
-                steps = max(1, round(LOOPS_PER_SEC * hub.speed / args.fps))
-                resp = await game.req(step=sc.RequestStep(count=steps))
-                if resp.status == sc.Status.Value("ended"):
-                    break
-                o = await game.req(observation=sc.RequestObservation())
-                if o.status == sc.Status.Value("ended"):
-                    break
-                ob = o.observation.observation
-                units = []
-                for u in ob.raw_data.units:
-                    flags = ((FLAG_FLYING if u.is_flying else 0) | (FLAG_BURROWED if u.is_burrowed else 0) |
-                             (FLAG_BUILDING if u.build_progress < 1 else 0) |
-                             (FLAG_SNAPSHOT if u.display_type != 1 else 0) |
-                             (FLAG_CLOAKED if u.cloak in (1, 2) else 0))
-                    hp_max = u.health_max + u.shield_max
-                    hp = (u.health + u.shield) / hp_max if hp_max else 1
-                    units.append([tags(u.tag), u.unit_type, u.owner,
-                                  round(u.pos.x, 2), round(u.pos.y, 2), round(u.pos.z, 2),
-                                  round(u.facing, 2), round(u.radius, 2), round(hp, 2), flags])
-                await hub.broadcast({"type": "frame", "loop": ob.game_loop, "dt": 1 / args.fps,
-                                     "units": units})
-                next_t += 1 / args.fps
-                await asyncio.sleep(max(0, next_t - time.monotonic()))
-            log("replay finished" if not hub.restart_requested else "restarting")
+            await send_map_and_types(hub, game, sc, data_pb2, info.map_name)
+            reason = await stream_loop(hub, game, sc, args)
+            log("replay finished" if reason == "ended" else "restarting")
             await hub.broadcast({"type": "reset"})
             await asyncio.sleep(1)
+    finally:
+        await game.close()
+
+
+def find_cached_map(name):
+    """Find a Battle.net-cached map (.s2ma) whose header mentions `name`."""
+    root = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "Blizzard Entertainment", "Battle.net", "Cache")
+    cands = [p for p in glob.glob(os.path.join(root, "**", "*.s2ma"), recursive=True) if os.path.getsize(p) > 300_000]
+    log(f"searching {len(cands)} cached maps for {name!r}")
+    want = name.encode("utf-8")
+    try:
+        import mpyq
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mpyq"])
+        import mpyq
+    for p in sorted(cands, key=os.path.getmtime, reverse=True):
+        try:
+            arc = mpyq.MPQArchive(p)
+            hdr = arc.read_file("DocumentHeader") or b""
+            if want in hdr:
+                return p
+        except Exception:
+            with open(p, "rb") as f:
+                if want in f.read():
+                    return p
+    return None
+
+
+def resolve_map(name, root):
+    """Return a map path relative to <SC2>/Maps (the retail client only loads maps from there).
+    Accepts a map name ("Acropolis LE"), a file name, or a full path; copies the file in if needed.
+    Falls back to the Battle.net cache for maps you've played."""
+    import shutil
+    maps_dir = os.path.join(root, "Maps")
+    os.makedirs(maps_dir, exist_ok=True)
+    fname = os.path.basename(name) if name.lower().endswith(".sc2map") else name.replace(" ", "") + ".SC2Map"
+    if os.path.exists(os.path.join(maps_dir, fname)):
+        return fname
+    for src in (name, os.path.join(HERE, "maps", fname)):
+        if os.path.isfile(src):
+            shutil.copyfile(src, os.path.join(maps_dir, fname))
+            return fname
+    cached = find_cached_map(name.replace(" LE", ""))
+    if cached:
+        shutil.copyfile(cached, os.path.join(maps_dir, fname))
+        return fname
+    return None
+
+
+async def run_live(hub, args):
+    sc, data_pb2, common_pb2 = load_proto()
+    race = common_pb2.Race.Value(args.race.capitalize())
+    ai_race = common_pb2.Race.Value(args.ai_race.capitalize())
+    diff = sc.Difficulty.Value(args.difficulty)
+    game = SC2(args.sc2, args.sc2_port)
+    game.sc = sc
+    map_rel = resolve_map(args.map, args.sc2)
+    if not map_rel:
+        sys.exit(f"Couldn't find map {args.map!r}. Put a .SC2Map in maps/ or pass --map <path>.")
+    log(f"map file: Maps\\{map_rel}")
+    try:
+        while True:
+            await game.launch()
+            req = sc.RequestCreateGame(realtime=args.realtime, disable_fog=args.nofog)
+            req.player_setup.add(type=sc.PlayerType.Value("Participant"), race=race, player_name=args.name)
+            req.player_setup.add(type=sc.PlayerType.Value("Computer"), race=ai_race, difficulty=diff)
+            req.local_map.map_path = map_rel
+            r = (await game.req(create_game=req)).create_game
+            if r.error:
+                sys.exit(f"create_game failed: {sc.ResponseCreateGame.Error.Name(r.error)} {r.error_details}")
+            opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
+                                       show_burrowed_shadows=True, raw_crop_to_playable_area=False)
+            j = (await game.req(join_game=sc.RequestJoinGame(race=race, options=opts, player_name=args.name))).join_game
+            me = j.player_id
+            gi = await send_map_and_types(hub, game, sc, data_pb2, None)
+            players = []
+            for p in gi.player_info:
+                is_me = p.player_id == me
+                players.append({"id": p.player_id,
+                                "name": args.name if is_me else f"A.I. ({args.difficulty})",
+                                "race": common_pb2.Race.Name(p.race_actual or p.race_requested)})
+            await hub.broadcast({"type": "meta", "map": gi.map_name, "players": players, "duration": 0,
+                                 "source": "live", "you": me, "realtime": args.realtime}, cache=True)
+            log(f"live game on {gi.map_name}: you are player {me} ({args.race}) vs {args.ai_race} {args.difficulty}"
+                f"{' (realtime: you can also play in the SC2 window)' if args.realtime else ''}")
+            hub.restart_requested = False
+            reason = await stream_loop(hub, game, sc, args, realtime=args.realtime)
+            log(f"live game {reason}; starting a new one shortly")
+            await hub.broadcast({"type": "reset"})
+            await asyncio.sleep(8 if reason == "ended" else 1)
     finally:
         await game.close()
 
@@ -408,7 +559,7 @@ async def run_demo(hub, args):
     types = {18: ["CommandCenter", 1], 45: ["SCV", 0], 48: ["Marine", 0], 35: ["VikingFighter", 0],
              59: ["Nexus", 1], 84: ["Probe", 0], 73: ["Zealot", 0], 80: ["VoidRay", 0],
              341: ["MineralField", 1], 342: ["VespeneGeyser", 1]}
-    await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "demo", "duration": 0,
+    await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "demo", "duration": 0, "you": 1,
                          "players": [{"id": 1, "name": "Red (demo)", "race": "Terran"},
                                      {"id": 2, "name": "Blue (demo)", "race": "Protoss"}]}, cache=True)
     await hub.broadcast({"type": "types", "types": types}, cache=True)
@@ -436,10 +587,25 @@ async def run_demo(hub, args):
             movers.append({"id": nid, "type": air, "owner": owner, "base": (bx, by),
                            "off": (rng.uniform(-3, 3), rng.uniform(-3, 3)), "kind": "air"}); nid += 1
     loop = 0
+    last = {}  # id -> (x, y) last sent position
+    by_id = {m["id"]: m for m in movers}
     while True:
         if hub.restart_requested:
             hub.restart_requested = False
             loop = 0
+            for m in movers:
+                m.pop("ctl", None)
+        for c in hub.commands:  # demo: player 1's units obey move / attack / stop commands
+            goal = c.get("target")
+            if c.get("targetUnit") in last:
+                goal = last[c["targetUnit"]]
+            for uid in c.get("units", []):
+                m = by_id.get(uid)
+                if not m or m["owner"] != 1 or uid not in last:
+                    continue
+                ctl = m.setdefault("ctl", {"pos": list(last[uid])})
+                ctl["goal"] = None if c.get("kind") in ("stop", "hold") or not goal else list(goal)
+        hub.commands.clear()
         if hub.paused:
             await asyncio.sleep(0.05)
             continue
@@ -465,6 +631,20 @@ async def run_demo(hub, args):
                 y = sy + (ty - sy) * fight
                 fly = m["kind"] == "air"
             facing = math.atan2(64 - by, 64 - bx) if m["kind"] != "worker" else (t * 2) % (2 * math.pi)
+            if "ctl" in m:  # under player control: walk toward the goal
+                ctl = m["ctl"]
+                x, y = ctl["pos"]
+                if ctl.get("goal"):
+                    dx, dy = ctl["goal"][0] - x, ctl["goal"][1] - y
+                    d = math.hypot(dx, dy)
+                    stepd = 3.5 * hub.speed / args.fps
+                    if d <= stepd:
+                        x, y = ctl["goal"]; ctl["goal"] = None
+                    else:
+                        x += dx / d * stepd; y += dy / d * stepd
+                        facing = math.atan2(dy, dx)
+                    ctl["pos"] = [x, y]
+            last[m["id"]] = (x, y)
             hp = 1 - 0.6 * fight * (0.5 + 0.5 * math.sin(m["id"])) if m["kind"] != "worker" else 1
             zz = z(x, y) + (3.5 if fly else 0)
             radius = {45: 0.375, 84: 0.375, 48: 0.375, 73: 0.5, 35: 0.75, 80: 1.0}[m["type"]]
@@ -479,6 +659,15 @@ async def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("replay", nargs="?", help="path to a .SC2Replay (default: newest in Documents)")
     ap.add_argument("--demo", action="store_true", help="fake data, no SC2 needed")
+    ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
+    ap.add_argument("--map", default="Acropolis LE", help="live: Battle.net map name or path to a .SC2Map")
+    ap.add_argument("--race", default="zerg", help="live: your race")
+    ap.add_argument("--ai-race", default="random", help="live: AI race")
+    ap.add_argument("--difficulty", default="Hard", help="live: VeryEasy..VeryHard, CheatInsane")
+    ap.add_argument("--name", default="Jono", help="live: your player name")
+    ap.add_argument("--no-realtime", dest="realtime", action="store_false",
+                    help="live: step the game from the bridge (pause/speed work; can't also play in the SC2 window)")
+    ap.add_argument("--nofog", action="store_true", help="live: disable fog of war")
     ap.add_argument("--sc2", default=os.environ.get("SC2PATH", DEFAULT_SC2), help="SC2 install folder")
     ap.add_argument("--sc2-port", type=int, default=5000)
     ap.add_argument("--port", type=int, default=8080, help="viewer page + WebSocket stream")
@@ -501,6 +690,8 @@ async def main():
             log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
         if args.demo:
             await run_demo(hub, args)
+        elif args.live:
+            await run_live(hub, args)
         else:
             await run_sc2(hub, args)
 

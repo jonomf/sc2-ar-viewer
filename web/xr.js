@@ -2,14 +2,33 @@
 //
 // Controls (controllers or hand pinch):
 //   - Before placing: a ring follows surfaces you look at; trigger / pinch to place the board there.
-//   - After placing: hold trigger / pinch to grab and move; grab with both hands to scale and rotate.
-//   - A / X: pause or play · B / Y: cycle speed · thumbstick click: place again
+//   - Grip (or pinch while pointing off the board): grab and move; grab with both hands to scale/rotate.
+//   - When you can command (live game / demo), point at the board with trigger / pinch:
+//       tap your unit: select it · drag across the ground: box-select · tap ground or enemy: move / attack
+//       right A: select army · right B: clear selection
+//   - Left X: pause or play · left Y: cycle speed · thumbstick click: place again
 import * as THREE from "three";
 
 const TABLE_WIDTH = 0.9; // metres across the playable area when first placed
 
 export function setupXR(ctx) {
-  const { renderer, scene, board } = ctx;
+  const { renderer, scene, board, cmd } = ctx;
+  const raycaster = new THREE.Raycaster();
+  const rotM = new THREE.Matrix4();
+  function rayFrom(h) {
+    rotM.identity().extractRotation(h.c.matrixWorld);
+    raycaster.ray.origin.setFromMatrixPosition(h.c.matrixWorld);
+    raycaster.ray.direction.set(0, 0, -1).applyMatrix4(rotM);
+    return raycaster;
+  }
+  function buzz(h, intensity, ms) {
+    try { h.source?.gamepad?.hapticActuators?.[0]?.pulse(intensity, ms); } catch {}
+  }
+  // box-selection preview, drawn in map coordinates
+  const selBox = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x45e27a, transparent: true, opacity: 0.25, depthTest: false }));
+  selBox.renderOrder = 6; selBox.visible = false;
+  ctx.world.add(selBox);
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local-floor");
 
@@ -54,6 +73,8 @@ export function setupXR(ctx) {
     c.addEventListener("disconnected", () => { h.source = null; h.grabbing = false; });
     c.addEventListener("selectstart", () => onSelectStart(h));
     c.addEventListener("selectend", () => onSelectEnd(h));
+    c.addEventListener("squeezestart", () => { if (session && placed) startGrab(h); });
+    c.addEventListener("squeezeend", () => endGrab(h));
     return h;
   });
 
@@ -108,6 +129,15 @@ export function setupXR(ctx) {
       reticle.visible = false;
       return;
     }
+    if (cmd?.can()) {
+      const pick = cmd.pickRay(rayFrom(h));
+      if (pick.unit || pick.ground) { h.cmdStart = pick; return; }
+    }
+    startGrab(h);
+  }
+
+  function startGrab(h) {
+    if (h.grabbing) return;
     h.grabbing = true;
     const others = hands.filter((o) => o !== h && o.grabbing);
     if (others.length) { // second hand joined: switch to two-hand scale/rotate
@@ -119,6 +149,25 @@ export function setupXR(ctx) {
   }
 
   function onSelectEnd(h) {
+    if (h.cmdStart) {
+      const start = h.cmdStart, end = cmd.pickRay(rayFrom(h));
+      h.cmdStart = null; selBox.visible = false;
+      const a = start.ground, b = end.ground;
+      if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 3) {        // drag: box select
+        const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])], [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+        cmd.boxSelect((row) => row[3] >= x0 && row[3] <= x1 && row[4] >= y0 && row[4] <= y1, false);
+      } else if (start.unit && cmd.mine(start.unit)) {                  // tap own unit: select it
+        cmd.clickSelect(start.unit, false);
+      } else {                                                            // tap ground / enemy: command
+        cmd.commandAt("smart", start);
+      }
+      buzz(h, 0.3, 30);
+      return;
+    }
+    endGrab(h);
+  }
+
+  function endGrab(h) {
     if (!h.grabbing) return;
     h.grabbing = false;
     if (two) {
@@ -207,9 +256,25 @@ export function setupXR(ctx) {
     if (two) updateTwo();
     for (const src of session.inputSources) {
       if (!src.gamepad) continue;
-      if (pressed(src, 4)) ctx.send({ cmd: "pause" });        // A / X
-      if (pressed(src, 5)) ctx.cycleSpeed();                  // B / Y
+      const right = src.handedness === "right";
+      if (pressed(src, 4)) { if (right && cmd?.can()) cmd.selectArmy(); else if (!right) ctx.send({ cmd: "pause" }); }  // A / X
+      if (pressed(src, 5)) { if (right && cmd?.can()) ctx.selected.clear(); else if (!right) ctx.cycleSpeed(); }       // B / Y
       if (pressed(src, 3)) { placed = false; }                // thumbstick click: re-place
+    }
+    for (const h of hands) {
+      if (!h.source || h.source.hand || !placed) continue;
+      const pick = cmd?.can() ? cmd.pickRay(rayFrom(h)) : null;
+      const hitWorld = pick?.unit ? null : pick?.groundWorld;
+      const dist = hitWorld ? hitWorld.distanceTo(raycaster.ray.origin) : 0.6;
+      h.ray.scale.z = Math.max(0.05, Math.min(3, dist));
+      h.ray.material.color.setHex(!pick ? 0xffffff : pick.unit ? (cmd.mine(pick.unit) ? 0x45e27a : 0xff5a52) : 0xbfd7ff);
+      if (h.cmdStart?.ground && pick?.ground) {
+        const a = h.cmdStart.ground, b = pick.ground;
+        const lp = ctx.world.worldToLocal(h.cmdStart.groundWorld.clone());
+        selBox.position.set((a[0] + b[0]) / 2, lp.y + 0.3, -(a[1] + b[1]) / 2);
+        selBox.scale.set(Math.abs(a[0] - b[0]) || 0.01, 1, Math.abs(a[1] - b[1]) || 0.01);
+        selBox.visible = Math.hypot(a[0] - b[0], a[1] - b[1]) > 3;
+      }
     }
     // HUD floats just past the far edge of the board, facing the viewer
     board.updateWorldMatrix(true, false);
