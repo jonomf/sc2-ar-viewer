@@ -58,13 +58,13 @@ controls.enableDamping = true;
 controls.target.set(0, 1, 0);
 scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2418, 1.1));
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
-sun.position.set(-8, 14, 6);
+sun.position.set(-10, 18, 8);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 });
 sun.shadow.bias = -0.0005;
 scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x8f866e, roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x8f866e, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -89,9 +89,10 @@ function rebuild({ specs, errors }) {
     try { built.push(buildModel(specs[name])); }
     catch (e) { errors.push(e.message); }
   }
-  const gap = 2;
-  const total = built.reduce((s, m) => s + m.footprint + gap, -gap);
-  x = -total / 2;
+  const SLOT = 7, COLS = Math.min(4, built.length || 1);
+  const rowsN = Math.ceil(built.length / COLS);
+  const total = COLS * SLOT;
+  built.forEach((m, i) => { m.slot = [(i % COLS - (COLS - 1) / 2) * SLOT, (Math.floor(i / COLS) - (rowsN - 1) / 2) * SLOT]; });
   for (const m of built) {
     const g = new THREE.Group();
     let tris = 0;
@@ -113,17 +114,16 @@ function rebuild({ specs, errors }) {
     pawn.position.set(m.footprint / 2 + 0.6, 0, m.footprint / 2 + 0.2);
     pawn.castShadow = true;
     wrap.add(pawn);
-    wrap.position.x = x + m.footprint / 2;
+    wrap.position.set(m.slot[0], 0, m.slot[1]);
     wrap.userData.spin = g;
     holder.add(wrap);
-    x += m.footprint + gap;
     rows.push(`<div><b>${m.name}</b><span>${m.footprint}×${m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris</span></div>`);
   }
   document.getElementById("list").innerHTML = rows.join("") || "No models found.";
   document.getElementById("errors").textContent = errors.join("\n");
   document.getElementById("stamp").textContent = "updated " + new Date().toLocaleTimeString();
-  const span = Math.max(8, total);
-  if (!rebuild.framed) { camera.position.set(0, span * 0.55, span * 0.95); rebuild.framed = true; }
+  const span = Math.max(8, total, rowsN * SLOT);
+  if (!rebuild.framed) { camera.position.set(0, span * 0.6, span * 0.85); rebuild.framed = true; }
 }
 watchModels(rebuild);
 

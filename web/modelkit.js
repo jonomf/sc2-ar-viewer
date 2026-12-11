@@ -20,7 +20,7 @@
 //     cylinder/cone: "radius", "height", optional "radiusTop" (cylinder), "segments" (default 16)
 //     torus:         "radius", "tube", "segments"
 //     sphere:        "radius", "segments"
-//     "mat":   "hull" | "dark" | "metal" | "team" | "glass" | "light" | "hazard" | "vent"
+//     "mat":   "hull" | "dark" | "metal" | "team" | "glass" | "light" | "hazard" | "vent" | "glow"
 //     "bevel": 0.05                   // rounded edges (boxes in Three.js; everything in Blender)
 //     "mirror": "x" | "z" | "xz"      // also place a mirrored copy (or three)
 //     "repeat": { "count": 4, "step": [dx, dy, dz] }   // a row of copies
@@ -41,6 +41,7 @@ export const MATERIALS = {
   light:  { color: 0xfff1c4, roughness: 0.3,  metalness: 0,   emissive: 0xffd26a, emissiveIntensity: 1.6 },
   hazard: { color: 0xd6ac2e, roughness: 0.6,  metalness: 0.1 },
   vent:   { color: 0x23262b, roughness: 0.9,  metalness: 0.05 },
+  glow:   { color: 0x22382a, roughness: 0.3,  metalness: 0,   emissive: 0x3dff6e, emissiveIntensity: 1.2 },  // gas / energy
 };
 export const TEAM_MAT = "team";
 

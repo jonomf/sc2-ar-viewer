@@ -250,6 +250,7 @@ const modelFor = (typeId) => modelLayers.get(modelTypes[types[typeId]?.[0]]);
 const tmp = new THREE.Object3D();
 const color = new THREE.Color();
 const tint = new THREE.Color();
+const GAS_BUILDING = /^(Refinery|Assimilator|Extractor)/;
 const white = new THREE.Color(0xffffff), dark = new THREE.Color(0x0b0d12);
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
@@ -258,9 +259,14 @@ function render() {
   for (const k in layers) layers[k].count = 0;
   for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) mesh.count = 0;
 
+  // geysers with a refinery built on them are hidden so the vent doesn't poke through the model
+  const covered = new Set();
+  for (const row of current)
+    if (row[2] >= 1 && row[2] <= 15 && GAS_BUILDING.test(types[row[1]]?.[0] || "")) covered.add(Math.round(row[3]) + "," + Math.round(row[4]));
   for (const row of current) {
     const u = units.get(row[0]);
     if (!u) continue;
+    if (covered.size && covered.has(Math.round(row[3]) + "," + Math.round(row[4])) && category(row) === "geyser") continue;
     const [fx, fy, fz, ff] = u.from, [tx, ty, tz, tf] = u.to;
     const x = fx + (tx - fx) * t, y = fy + (ty - fy) * t;
     let z = fz + (tz - fz) * t;

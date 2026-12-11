@@ -1,0 +1,17 @@
+{
+  "name": "defense-turret",
+  "footprint": 2,
+  "notes": "Missile turret: octagonal base, column, and a head with twin launcher pods.",
+  "parts": [
+    {"name": "base", "shape": "cylinder", "radius": 0.85, "radiusTop": 0.7, "height": 0.3, "segments": 8, "pos": [0, 0.15, 0], "rot": [0, 22.5, 0], "mat": "dark"},
+    {"name": "column", "shape": "cylinder", "radius": 0.3, "radiusTop": 0.25, "height": 0.7, "segments": 10, "pos": [0, 0.65, 0], "mat": "hull"},
+    {"name": "team band", "shape": "cylinder", "radius": 0.32, "height": 0.1, "segments": 10, "pos": [0, 0.5, 0], "mat": "team"},
+    {"name": "head", "shape": "box", "size": [0.6, 0.35, 0.5], "pos": [0, 1.15, 0], "mat": "hull", "bevel": 0.05},
+    {"name": "launcher pods", "shape": "box", "size": [0.28, 0.34, 0.55], "pos": [0.45, 1.15, 0.05], "mat": "hull", "bevel": 0.04, "mirror": "x"},
+    {"name": "tubes upper", "shape": "cylinder", "radius": 0.055, "height": 0.06, "segments": 8, "pos": [0.39, 1.24, 0.33], "rot": [90, 0, 0], "mat": "vent", "repeat": {"count": 2, "step": [0.12, 0, 0]}, "mirror": "x"},
+    {"name": "tubes lower", "shape": "cylinder", "radius": 0.055, "height": 0.06, "segments": 8, "pos": [0.39, 1.08, 0.33], "rot": [90, 0, 0], "mat": "vent", "repeat": {"count": 2, "step": [0.12, 0, 0]}, "mirror": "x"},
+    {"name": "sensor eye", "shape": "sphere", "radius": 0.07, "segments": 10, "pos": [0, 1.2, 0.26], "mat": "light"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.025, "height": 0.35, "segments": 6, "pos": [0, 1.5, -0.15], "mat": "metal"}
+  ],
+  "detail": []
+}

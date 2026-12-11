@@ -1,0 +1,21 @@
+{
+  "name": "research-bay",
+  "footprint": 3,
+  "notes": "Low research block with a sensor dome, satellite dish and a garage door.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.6, 0.5, 2.4], "pos": [0, 0.25, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "team band", "shape": "box", "size": [2.62, 0.1, 2.42], "pos": [0, 0.45, 0], "mat": "team"},
+    {"name": "upper block", "shape": "box", "size": [1.8, 0.45, 1.6], "pos": [-0.2, 0.72, -0.1], "mat": "hull", "bevel": 0.05},
+    {"name": "windows", "shape": "box", "size": [1.82, 0.12, 1.62], "pos": [-0.2, 0.8, -0.1], "mat": "glass"},
+    {"name": "sensor dome", "shape": "sphere", "radius": 0.62, "segments": 16, "pos": [0.6, 0.5, 0.45], "mat": "metal"},
+    {"name": "dome ring", "shape": "torus", "radius": 0.64, "tube": 0.06, "segments": 24, "pos": [0.6, 0.52, 0.45], "mat": "dark"},
+    {"name": "dish mast", "shape": "cylinder", "radius": 0.05, "height": 0.45, "segments": 8, "pos": [-0.7, 1.12, -0.5], "mat": "metal"},
+    {"name": "dish", "shape": "cylinder", "radius": 0.12, "radiusTop": 0.36, "height": 0.18, "segments": 16, "pos": [-0.7, 1.36, -0.5], "rot": [-30, 20, 0], "mat": "metal"},
+    {"name": "garage door", "shape": "box", "size": [1.0, 0.36, 0.06], "pos": [-0.6, 0.22, 1.21], "mat": "dark"},
+    {"name": "door header", "shape": "box", "size": [1.1, 0.07, 0.08], "pos": [-0.6, 0.43, 1.22], "mat": "hazard"},
+    {"name": "side vents", "shape": "box", "size": [0.06, 0.25, 0.8], "pos": [1.31, 0.28, -0.3], "mat": "vent", "mirror": "x"},
+    {"name": "roof unit", "shape": "box", "size": [0.35, 0.2, 0.35], "pos": [-0.85, 1.05, 0.4], "mat": "dark", "bevel": 0.03},
+    {"name": "door light", "shape": "box", "size": [0.14, 0.08, 0.08], "pos": [0.95, 0.42, 1.22], "mat": "light"}
+  ],
+  "detail": []
+}

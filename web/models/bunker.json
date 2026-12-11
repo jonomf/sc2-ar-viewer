@@ -1,0 +1,16 @@
+{
+  "name": "bunker",
+  "footprint": 3,
+  "notes": "Octagonal fortified bunker with firing slits and a roof hatch.",
+  "parts": [
+    {"name": "base ring", "shape": "cylinder", "radius": 1.4, "radiusTop": 1.25, "height": 0.3, "segments": 8, "pos": [0, 0.15, 0], "rot": [0, 22.5, 0], "mat": "dark"},
+    {"name": "body", "shape": "cylinder", "radius": 1.2, "radiusTop": 0.95, "height": 0.7, "segments": 8, "pos": [0, 0.65, 0], "rot": [0, 22.5, 0], "mat": "hull"},
+    {"name": "team band", "shape": "cylinder", "radius": 1.16, "radiusTop": 1.11, "height": 0.1, "segments": 8, "pos": [0, 0.5, 0], "rot": [0, 22.5, 0], "mat": "team"},
+    {"name": "roof", "shape": "cylinder", "radius": 0.95, "radiusTop": 0.7, "height": 0.2, "segments": 8, "pos": [0, 1.1, 0], "rot": [0, 22.5, 0], "mat": "hull"},
+    {"name": "firing slits", "shape": "box", "size": [0.42, 0.08, 0.1], "pos": [0, 0.8, 1.0], "mat": "vent", "radial": 8},
+    {"name": "hatch", "shape": "cylinder", "radius": 0.3, "height": 0.08, "segments": 12, "pos": [0, 1.24, 0], "mat": "metal"},
+    {"name": "back door", "shape": "box", "size": [0.5, 0.42, 0.12], "pos": [0, 0.45, -1.12], "mat": "dark"},
+    {"name": "beacon", "shape": "sphere", "radius": 0.06, "segments": 8, "pos": [0.45, 1.25, 0], "mat": "light"}
+  ],
+  "detail": []
+}
