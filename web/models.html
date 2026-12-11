@@ -14,7 +14,21 @@
   .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   button { background: #1b2130; color: #d8dde6; border: 1px solid #2c3446; border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
   button.on { background: #2f4a7a; border-color: #4a6db0; }
-  #list div { display: flex; justify-content: space-between; gap: 12px; color: #8b95a7; font-variant-numeric: tabular-nums; }
+  #list div { display: flex; justify-content: space-between; gap: 12px; color: #8b95a7; font-variant-numeric: tabular-nums;
+    padding: 2px 6px; margin: 0 -6px; border-radius: 5px; cursor: pointer; }
+  #list div:hover { background: #1b2130; }
+  #list div.sel { background: #2f4a7a; color: #d8dde6; }
+  #info { display: none; position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100vh - 24px); overflow: auto;
+    background: rgba(12,15,22,.88); border: 1px solid #222936; border-radius: 10px; padding: 10px 12px; }
+  #info h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  #info .notes { color: #aab3c2; margin: 4px 0 8px; }
+  #info dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+  #info dt { color: #8b95a7; } #info dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #info .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #info h3 { font-size: 12px; color: #8b95a7; font-weight: 500; margin: 10px 0 3px; text-transform: uppercase; letter-spacing: .04em; }
+  #info .types { color: #d8dde6; }
+  #info .file { color: #6b7588; font-size: 11px; margin-top: 8px; }
+  #info .close { float: right; padding: 0 6px; }
   #list b { color: #d8dde6; font-weight: 500; }
   #errors { color: #ff8a80; white-space: pre-wrap; margin-top: 6px; }
   #stamp { color: #6b7588; font-size: 11px; margin-top: 6px; }
@@ -37,11 +51,12 @@
   <div id="errors"></div>
   <div id="stamp"></div>
 </div>
-<div id="help">Edits to web/models/*.json show up here and on the board within ~1 s · drag to orbit · scroll to zoom · the small cylinder is a marine for scale</div>
+<div id="info"></div>
+<div id="help">Click a building or a list entry to select it · Esc to deselect · edits to web/models/*.json show up within ~1 s · drag to orbit · scroll to zoom · the small cylinder is a marine for scale</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildModel, makeMaterial, watchModels, TEAM_MAT } from "./modelkit.js";
+import { buildModel, makeMaterial, watchModels, TEAM_MAT, MATERIALS } from "./modelkit.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -78,7 +93,9 @@ const holder = new THREE.Group();
 scene.add(holder);
 const teamMats = [];
 
-function rebuild({ specs, errors }) {
+let selectedName = null, lastIndex = null, lastSpecs = {};
+function rebuild({ index, specs, errors }) {
+  lastIndex = index; lastSpecs = specs;
   for (const c of [...holder.children]) { holder.remove(c); c.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
   teamMats.length = 0;
   const names = Object.keys(specs);
@@ -107,19 +124,27 @@ function rebuild({ specs, errors }) {
     // footprint outline + a marine-sized pawn for scale
     const fp = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(m.footprint, m.footprint).rotateX(-Math.PI / 2)),
       new THREE.LineBasicMaterial({ color: 0x45e27a }));
+    // selection highlight: a glowing plate under the footprint (hidden until selected)
+    const hl = new THREE.Mesh(new THREE.PlaneGeometry(m.footprint + 0.6, m.footprint + 0.6).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x4a8dff, transparent: true, opacity: 0.35, depthWrite: false }));
+    hl.position.y = 0.005; hl.visible = false;
     fp.position.y = 0.01;
     const wrap = new THREE.Group();
-    wrap.add(g, fp);
+    wrap.add(g, fp, hl);
     const pawn = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.375, 0.76, 14).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: 0xe5484d }));
     pawn.position.set(m.footprint / 2 + 0.6, 0, m.footprint / 2 + 0.2);
     pawn.castShadow = true;
     wrap.add(pawn);
     wrap.position.set(m.slot[0], 0, m.slot[1]);
     wrap.userData.spin = g;
+    Object.assign(wrap.userData, { name: m.name, model: m, tris, highlight: hl, outline: fp });
     holder.add(wrap);
-    rows.push(`<div><b>${m.name}</b><span>${m.footprint}×${m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris</span></div>`);
+    rows.push(`<div data-name="${m.name}"><b>${m.name}</b><span>${m.footprint}×${m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris</span></div>`);
   }
   document.getElementById("list").innerHTML = rows.join("") || "No models found.";
+  document.querySelectorAll("#list [data-name]").forEach((el) => (el.onclick = () => select(el.dataset.name, true)));
+  if (selectedName && !holder.children.some((w) => w.userData.name === selectedName)) selectedName = null;
+  select(selectedName, false); // keep the selection (and refresh its info) across hot reloads
   document.getElementById("errors").textContent = errors.join("\n");
   document.getElementById("stamp").textContent = "updated " + new Date().toLocaleTimeString();
   const span = Math.max(8, total, rowsN * SLOT);
@@ -132,14 +157,88 @@ document.getElementById("grid").onclick = (e) => { grid.visible = !grid.visible;
 document.querySelectorAll("[data-team]").forEach((b) => b.onclick = () => {
   team.setHex(+b.dataset.team);
   teamMats.forEach((m) => m.color.copy(team));
+  if (selectedName) select(selectedName, false);
   document.querySelectorAll("[data-team]").forEach((o) => o.classList.toggle("on", o === b));
 });
 window.__models = { holder, scene, camera };
+
+// ---------------------------------------------------------------- selection
+const info = document.getElementById("info");
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let focus = null; // camera fly-to animation
+
+function select(name, flyTo) {
+  selectedName = name;
+  for (const w of holder.children) {
+    const on = w.userData.name === name;
+    w.userData.highlight.visible = on;
+    w.userData.outline.material.color.setHex(on ? 0x8fb8ff : 0x45e27a);
+  }
+  document.querySelectorAll("#list [data-name]").forEach((el) => el.classList.toggle("sel", el.dataset.name === name));
+  const w = holder.children.find((c) => c.userData.name === name);
+  if (!w) { info.style.display = "none"; return; }
+  const m = w.userData.model, spec = lastSpecs[name] || {};
+  const file = lastIndex?.models?.[name] || name + ".json";
+  const types = Object.entries(lastIndex?.types || {}).filter(([, v]) => v === name).map(([k]) => k);
+  const shapes = {};
+  (spec.parts || []).forEach((p) => (shapes[p.shape] = (shapes[p.shape] || 0) + 1));
+  const mats = m.groups.map(({ mat, geometry }) => {
+    const c = "#" + (mat === TEAM_MAT ? team.getHexString() : (MATERIALS[mat]?.emissive ?? MATERIALS[mat]?.color ?? 0x888888).toString(16).padStart(6, "0"));
+    return `<div><span class="sw" style="background:${c}"></span>${esc(mat)} <span style="color:#6b7588">· ${(geometry.attributes.position.count / 3).toLocaleString()} tris</span></div>`;
+  }).join("");
+  info.innerHTML = `<button class="close" title="Deselect (Esc)">×</button>
+    <h2>${esc(name)}</h2>
+    ${spec.notes ? `<div class="notes">${esc(spec.notes)}</div>` : ""}
+    <dl>
+      <dt>Footprint</dt><dd>${m.footprint} × ${m.footprint} cells</dd>
+      <dt>Height</dt><dd>${m.height.toFixed(2)} cells</dd>
+      <dt>Parts</dt><dd>${(spec.parts || []).length} in spec → ${m.partCount} placed</dd>
+      <dt>Triangles</dt><dd>${Math.round(w.userData.tris).toLocaleString()}</dd>
+      <dt>Shapes</dt><dd>${Object.entries(shapes).map(([k, v]) => `${v} ${k}`).join(", ") || "–"}</dd>
+      <dt>Blender detail</dt><dd>${(spec.detail || []).length} part${(spec.detail || []).length === 1 ? "" : "s"}</dd>
+    </dl>
+    <h3>Materials</h3>${mats}
+    <h3>Used for SC2 units</h3><div class="types">${types.length ? types.map(esc).join(", ") : "not mapped in index.json"}</div>
+    <div class="file">web/models/${esc(file)}</div>`;
+  info.querySelector(".close").onclick = () => select(null, false);
+  info.style.display = "block";
+  if (flyTo) {
+    const target = new THREE.Vector3(w.position.x, m.height * 0.45, w.position.z);
+    const dist = Math.max(5, m.footprint * 2.4 + m.height);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    focus = { t0: performance.now(), fromT: controls.target.clone(), toT: target, fromP: camera.position.clone(),
+              toP: target.clone().addScaledVector(dir, dist) };
+  }
+}
+
+// click a building to select it (a drag is an orbit, not a click)
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const meshes = holder.children.flatMap((w) => w.userData.spin.children);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  let w = hit?.object;
+  while (w && w.parent !== holder) w = w.parent;
+  select(w ? w.userData.name : null, false);
+});
+renderer.domElement.addEventListener("dblclick", () => { if (selectedName) select(selectedName, true); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") select(null, false); });
+window.__select = select;
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
   if (spin) holder.children.forEach((w) => (w.userData.spin.rotation.y += dt * 0.35));
+  if (focus) {
+    const k = Math.min(1, (performance.now() - focus.t0) / 450), e = 1 - Math.pow(1 - k, 3);
+    controls.target.lerpVectors(focus.fromT, focus.toT, e);
+    camera.position.lerpVectors(focus.fromP, focus.toP, e);
+    if (k >= 1) focus = null;
+  }
   controls.update();
   renderer.render(scene, camera);
 });
