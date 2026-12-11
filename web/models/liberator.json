@@ -1,0 +1,19 @@
+{
+  "name": "liberator",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Flying wing with two big engine nacelles and a ventral turret disk.",
+  "parts": [
+    {"name": "wing", "shape": "box", "size": [1.5, 0.08, 0.6], "pos": [0, 0.4, 0], "mat": "hull", "bevel": 0.03},
+    {"name": "center body", "shape": "box", "size": [0.45, 0.22, 0.9], "pos": [0, 0.45, 0.05], "mat": "hull", "bevel": 0.08},
+    {"name": "canopy", "shape": "box", "size": [0.22, 0.08, 0.22], "pos": [0, 0.58, 0.32], "mat": "glass", "bevel": 0.03},
+    {"name": "team wingtips", "shape": "box", "size": [0.26, 0.09, 0.62], "pos": [0.62, 0.4, 0], "mat": "team", "mirror": "x"},
+    {"name": "nacelles", "shape": "cylinder", "radius": 0.13, "height": 0.8, "segments": 12, "pos": [0.42, 0.42, -0.05], "rot": [90, 0, 0], "mat": "hull", "mirror": "x"},
+    {"name": "nacelle glow", "shape": "cylinder", "radius": 0.1, "height": 0.03, "segments": 12, "pos": [0.42, 0.42, -0.46], "rot": [90, 0, 0], "mat": "light", "mirror": "x"},
+    {"name": "turret disk", "shape": "cylinder", "radius": 0.3, "height": 0.08, "segments": 16, "pos": [0, 0.22, 0.1], "mat": "metal"},
+    {"name": "turret gun", "shape": "cylinder", "radius": 0.04, "height": 0.4, "segments": 8, "pos": [0, 0.18, 0.42], "rot": [90, 0, 0], "mat": "dark"}
+  ],
+  "detail": []
+}

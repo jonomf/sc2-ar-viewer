@@ -1,5 +1,7 @@
 {
   "name": "research-bay",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Low research block with a sensor dome, satellite dish and a garage door.",
   "parts": [

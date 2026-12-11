@@ -1,0 +1,17 @@
+{
+  "name": "raven",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.625,
+  "notes": "Angular sensor craft with drooping wings and a glowing sensor eye.",
+  "parts": [
+    {"name": "body", "shape": "wedge", "size": [0.4, 0.3, 1.0], "pos": [0, 0.4, 0], "mat": "hull"},
+    {"name": "spine", "shape": "box", "size": [0.14, 0.14, 0.6], "pos": [0, 0.52, -0.2], "mat": "dark"},
+    {"name": "wings", "shape": "box", "size": [0.55, 0.04, 0.42], "pos": [0.42, 0.32, -0.1], "rot": [0, 0, -18], "mat": "team", "mirror": "x"},
+    {"name": "wing pods", "shape": "box", "size": [0.1, 0.1, 0.36], "pos": [0.66, 0.22, -0.1], "mat": "metal", "mirror": "x"},
+    {"name": "sensor eye", "shape": "sphere", "radius": 0.07, "segments": 10, "pos": [0, 0.36, 0.38], "mat": "light"},
+    {"name": "tail", "shape": "box", "size": [0.04, 0.26, 0.2], "pos": [0, 0.6, -0.45], "mat": "hull"}
+  ],
+  "detail": []
+}

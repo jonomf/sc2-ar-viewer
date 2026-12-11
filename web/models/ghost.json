@@ -1,0 +1,21 @@
+{
+  "name": "ghost",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Covert operative: slim dark suit, glowing visor and a long sniper rifle.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.1, 0.44, 0.12], "pos": [0.08, 0.22, 0], "mat": "dark", "mirror": "x"},
+    {"name": "torso", "shape": "box", "size": [0.3, 0.32, 0.2], "pos": [0, 0.6, 0], "mat": "dark", "bevel": 0.04},
+    {"name": "team stripe", "shape": "box", "size": [0.08, 0.24, 0.03], "pos": [0, 0.66, 0.1], "mat": "team"},
+    {"name": "shoulders", "shape": "box", "size": [0.1, 0.08, 0.18], "pos": [0.18, 0.72, 0], "mat": "hull", "mirror": "x"},
+    {"name": "arms", "shape": "box", "size": [0.08, 0.24, 0.1], "pos": [0.18, 0.55, 0.06], "mat": "dark", "mirror": "x"},
+    {"name": "hood", "shape": "sphere", "radius": 0.11, "segments": 12, "pos": [0, 0.86, 0], "scale": [1, 1.1, 1], "mat": "dark"},
+    {"name": "visor", "shape": "box", "size": [0.14, 0.04, 0.04], "pos": [0, 0.87, 0.09], "mat": "glass"},
+    {"name": "sniper rifle", "shape": "box", "size": [0.05, 0.07, 0.75], "pos": [0.12, 0.62, 0.3], "mat": "metal"},
+    {"name": "scope", "shape": "cylinder", "radius": 0.025, "height": 0.18, "segments": 6, "pos": [0.12, 0.69, 0.25], "rot": [90, 0, 0], "mat": "dark"},
+    {"name": "pack", "shape": "box", "size": [0.2, 0.2, 0.08], "pos": [0, 0.62, -0.15], "mat": "hull"}
+  ],
+  "detail": []
+}

@@ -1,5 +1,7 @@
 {
   "name": "vehicle-factory",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Heavy fabrication shed with a sawtooth roof, big vehicle door, crane gantry and twin stacks.",
   "parts": [

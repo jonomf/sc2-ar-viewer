@@ -1,0 +1,20 @@
+{
+  "name": "siege-tank",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.875,
+  "notes": "Tracked tank: low hull on two tread blocks, turret with a long cannon.",
+  "parts": [
+    {"name": "treads", "shape": "box", "size": [0.28, 0.36, 1.5], "pos": [0.42, 0.2, 0], "mat": "dark", "bevel": 0.08, "mirror": "x"},
+    {"name": "hull", "shape": "box", "size": [0.62, 0.26, 1.3], "pos": [0, 0.42, 0], "mat": "hull", "bevel": 0.05},
+    {"name": "glacis", "shape": "wedge", "size": [0.62, 0.1, 0.3], "pos": [0, 0.6, 0.5], "mat": "hull"},
+    {"name": "team side panels", "shape": "box", "size": [0.02, 0.16, 1.0], "pos": [0.57, 0.3, 0], "mat": "team", "mirror": "x"},
+    {"name": "turret", "shape": "box", "size": [0.56, 0.26, 0.6], "pos": [0, 0.68, -0.1], "mat": "hull", "bevel": 0.06},
+    {"name": "cannon", "shape": "cylinder", "radius": 0.07, "height": 1.0, "segments": 10, "pos": [0, 0.7, 0.6], "rot": [90, 0, 0], "mat": "metal"},
+    {"name": "muzzle brake", "shape": "box", "size": [0.16, 0.1, 0.1], "pos": [0, 0.7, 1.08], "mat": "dark"},
+    {"name": "hatch", "shape": "cylinder", "radius": 0.08, "height": 0.04, "segments": 10, "pos": [0.12, 0.83, -0.2], "mat": "metal"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.012, "height": 0.4, "segments": 4, "pos": [-0.2, 0.98, -0.3], "mat": "metal"}
+  ],
+  "detail": []
+}

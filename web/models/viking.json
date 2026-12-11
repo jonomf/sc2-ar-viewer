@@ -1,0 +1,19 @@
+{
+  "name": "viking",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Twin-boom jet fighter with wing missile pods.",
+  "parts": [
+    {"name": "fuselage", "shape": "box", "size": [0.3, 0.22, 1.1], "pos": [0, 0.25, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "nose", "shape": "wedge", "size": [0.3, 0.22, 0.3], "pos": [0, 0.25, 0.68], "mat": "hull"},
+    {"name": "canopy", "shape": "box", "size": [0.2, 0.1, 0.32], "pos": [0, 0.4, 0.25], "mat": "glass", "bevel": 0.04},
+    {"name": "wings", "shape": "box", "size": [0.7, 0.05, 0.42], "pos": [0.48, 0.22, -0.05], "mat": "team", "mirror": "x"},
+    {"name": "missile pods", "shape": "box", "size": [0.12, 0.12, 0.5], "pos": [0.7, 0.18, 0.02], "mat": "metal", "bevel": 0.03, "mirror": "x"},
+    {"name": "booms", "shape": "box", "size": [0.08, 0.08, 0.5], "pos": [0.28, 0.24, -0.55], "mat": "hull", "mirror": "x"},
+    {"name": "tail fins", "shape": "box", "size": [0.04, 0.26, 0.2], "pos": [0.28, 0.38, -0.72], "mat": "hull", "mirror": "x"},
+    {"name": "engines", "shape": "cylinder", "radius": 0.08, "height": 0.04, "segments": 10, "pos": [0, 0.25, -0.56], "rot": [90, 0, 0], "mat": "light"}
+  ],
+  "detail": []
+}

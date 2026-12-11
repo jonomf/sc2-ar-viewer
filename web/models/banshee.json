@@ -1,0 +1,18 @@
+{
+  "name": "banshee",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Slim gunship with a rotor pod on each side and twin nose guns.",
+  "parts": [
+    {"name": "fuselage", "shape": "box", "size": [0.26, 0.24, 1.1], "pos": [0, 0.4, 0], "mat": "hull", "bevel": 0.08},
+    {"name": "cockpit", "shape": "box", "size": [0.18, 0.1, 0.28], "pos": [0, 0.54, 0.3], "mat": "glass", "bevel": 0.03},
+    {"name": "rotor arms", "shape": "box", "size": [0.4, 0.06, 0.18], "pos": [0.32, 0.42, -0.05], "mat": "team", "mirror": "x"},
+    {"name": "rotor pods", "shape": "cylinder", "radius": 0.24, "height": 0.12, "segments": 16, "pos": [0.58, 0.42, -0.05], "mat": "hull", "mirror": "x"},
+    {"name": "rotor glow", "shape": "cylinder", "radius": 0.16, "height": 0.02, "segments": 16, "pos": [0.58, 0.49, -0.05], "mat": "light", "mirror": "x"},
+    {"name": "nose guns", "shape": "cylinder", "radius": 0.025, "height": 0.3, "segments": 6, "pos": [0.07, 0.34, 0.62], "rot": [90, 0, 0], "mat": "metal", "mirror": "x"},
+    {"name": "tail", "shape": "box", "size": [0.04, 0.24, 0.2], "pos": [0, 0.52, -0.58], "mat": "hull"}
+  ],
+  "detail": []
+}

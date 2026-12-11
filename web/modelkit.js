@@ -7,7 +7,12 @@
 //   the ground, the front faces +Z (toward the default camera).
 //   {
 //     "name": "headquarters",
+//     "kind": "building" | "unit",    // units turn to face their heading on the board (front = +Z)
+//     "group": "terran-building",     // groups the model viewer's list
 //     "footprint": 5,                 // cells across; the board scales the model to each unit's size
+//     "radius": 0.375,                // optional: the SC2 radius it was designed at (units); else footprint/2 + 0.25
+//     "extends": "headquarters",      // optional: start from another model's parts (variants)
+//     "hide": ["roof vents"],         // optional, with extends: drop these named parts from the base
 //     "notes": "free text",
 //     "parts": [ PART, ... ],         // built in Three.js AND Blender
 //     "detail": [ PART, ... ]         // Blender-only extras (cutouts, greebles); Three.js skips these
@@ -21,6 +26,7 @@
 //     torus:         "radius", "tube", "segments"
 //     sphere:        "radius", "segments"
 //     "mat":   "hull" | "dark" | "metal" | "team" | "glass" | "light" | "hazard" | "vent" | "glow"
+//     "scale": [sx, sy, sz]           // stretch the shape in its own axes (e.g. sphere -> ellipsoid), before rotating
 //     "bevel": 0.05                   // rounded edges (boxes in Three.js; everything in Blender)
 //     "mirror": "x" | "z" | "xz"      // also place a mirrored copy (or three)
 //     "repeat": { "count": 4, "step": [dx, dy, dz] }   // a row of copies
@@ -91,6 +97,7 @@ function placements(p) {
   const r = p.rot || [0, 0, 0];
   let out = [{ pos: new THREE.Vector3(...(p.pos || [0, 0, 0])),
                q: new THREE.Quaternion().setFromEuler(new THREE.Euler(deg(r[0]), deg(r[1]), deg(r[2]), "XYZ")) }];
+  const sc = new THREE.Vector3(...(p.scale || [1, 1, 1]));
   if (p.repeat) {
     const { count = 1, step = [0, 0, 0] } = p.repeat;
     const st = new THREE.Vector3(...step);
@@ -110,7 +117,7 @@ function placements(p) {
       return { pos: o.pos.clone().applyQuaternion(spin), q: spin.clone().multiply(o.q) };
     }));
   }
-  return out;
+  return out.map((o) => ({ ...o, scale: sc }));
 }
 
 /**
@@ -119,7 +126,7 @@ function placements(p) {
  */
 export function buildModel(spec) {
   const byMat = new Map();
-  const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const m4 = new THREE.Matrix4();
   let partCount = 0;
   (spec.parts || []).forEach((p, idx) => {
     let base;
@@ -128,7 +135,7 @@ export function buildModel(spec) {
     if (base.index) base = base.toNonIndexed();
     base.deleteAttribute("uv");
     for (const pl of placements(p)) {
-      m4.compose(pl.pos, pl.q, one);
+      m4.compose(pl.pos, pl.q, pl.scale);
       const g = base.clone().applyMatrix4(m4);
       const mat = MATERIALS[p.mat] ? p.mat : "hull";
       if (!byMat.has(mat)) byMat.set(mat, []);
@@ -146,11 +153,24 @@ export function buildModel(spec) {
     box.union(geometry.boundingBox);
     groups.push({ mat, geometry });
   }
-  return { name: spec.name, footprint: spec.footprint || 3, groups, height: box.isEmpty() ? 1 : box.max.y, partCount };
+  const footprint = spec.footprint || 3;
+  return { name: spec.name, kind: spec.kind || "building", group: spec.group || "", footprint,
+           radius: spec.radius || footprint / 2 + 0.25, groups, height: box.isEmpty() ? 1 : box.max.y, partCount };
 }
 
 /** World-units scale for a model drawn at a unit with SC2 radius r. */
-export const modelScale = (model, r) => r / (model.footprint / 2 + 0.25);
+export const modelScale = (model, r) => r / model.radius;
+
+/** Resolve "extends" / "hide": returns a spec whose parts include the base model's (minus hidden ones). */
+export function resolveSpec(spec, specs, depth = 0) {
+  if (!spec.extends || depth > 5) return spec;
+  const base = specs[spec.extends];
+  if (!base) throw new Error(`${spec.name}: extends unknown model "${spec.extends}"`);
+  const b = resolveSpec(base, specs, depth + 1);
+  const hide = new Set(spec.hide || []);
+  return { ...b, ...spec, extends: undefined, base: spec.extends, parts: [...(b.parts || []).filter((p) => !hide.has(p.name)), ...(spec.parts || [])],
+           detail: [...(b.detail || []).filter((p) => !hide.has(p.name)), ...(spec.detail || [])] };
+}
 
 /**
  * Poll web/models/index.json and every spec it lists; call onChange({ index, specs, errors })
@@ -180,6 +200,11 @@ export function watchModels(onChange, { base = "models/", interval = 1200 } = {}
           try { specs[name] = { name, ...JSON.parse(texts[i]) }; }
           catch (e) { errors.push(`${f}: ${e.message}`); }
         });
+        const raw = { ...specs };
+        for (const name of Object.keys(raw)) {
+          try { specs[name] = resolveSpec(raw[name], raw); }
+          catch (e) { errors.push(e.message); delete specs[name]; }
+        }
         onChange({ index, specs, errors });
       }
     } catch (e) {

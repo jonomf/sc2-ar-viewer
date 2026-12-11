@@ -1,0 +1,20 @@
+{
+  "name": "fusion-core",
+  "kind": "building",
+  "group": "terran-building",
+  "footprint": 3,
+  "notes": "Power plant: a glowing energy sphere held in a leaning four-arm frame with crossed rings.",
+  "parts": [
+    {"name": "base", "shape": "cylinder", "radius": 1.4, "radiusTop": 1.25, "height": 0.35, "segments": 10, "pos": [0, 0.175, 0], "mat": "dark"},
+    {"name": "team band", "shape": "cylinder", "radius": 1.42, "height": 0.08, "segments": 10, "pos": [0, 0.28, 0], "mat": "team"},
+    {"name": "platform", "shape": "cylinder", "radius": 1.2, "height": 0.1, "segments": 10, "pos": [0, 0.4, 0], "mat": "hull"},
+    {"name": "frame arms", "shape": "box", "size": [0.18, 1.6, 0.18], "pos": [1.0, 1.2, 0], "rot": [0, 0, 14], "mat": "metal", "radial": 4},
+    {"name": "arm feet", "shape": "box", "size": [0.35, 0.14, 0.35], "pos": [1.05, 0.52, 0], "mat": "dark", "radial": 4},
+    {"name": "energy core", "shape": "sphere", "radius": 0.62, "segments": 18, "pos": [0, 1.25, 0], "mat": "glow"},
+    {"name": "ring flat", "shape": "torus", "radius": 0.82, "tube": 0.06, "segments": 28, "pos": [0, 1.25, 0], "mat": "metal"},
+    {"name": "ring upright", "shape": "torus", "radius": 0.82, "tube": 0.06, "segments": 28, "pos": [0, 1.25, 0], "rot": [90, 0, 0], "mat": "metal"},
+    {"name": "crown", "shape": "cylinder", "radius": 0.35, "radiusTop": 0.15, "height": 0.3, "segments": 10, "pos": [0, 2.05, 0], "mat": "hull"},
+    {"name": "crown light", "shape": "sphere", "radius": 0.07, "segments": 8, "pos": [0, 2.26, 0], "mat": "light"}
+  ],
+  "detail": []
+}

@@ -1,0 +1,23 @@
+{
+  "name": "scv",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Construction mech: glass-front cab on stubby legs, with a drill arm and a claw arm.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.1, 0.3, 0.14], "pos": [0.12, 0.15, 0], "mat": "dark", "mirror": "x"},
+    {"name": "feet", "shape": "box", "size": [0.14, 0.06, 0.24], "pos": [0.12, 0.03, 0.04], "mat": "metal", "mirror": "x"},
+    {"name": "cab", "shape": "box", "size": [0.42, 0.38, 0.38], "pos": [0, 0.48, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "cab sides", "shape": "box", "size": [0.02, 0.24, 0.26], "pos": [0.215, 0.48, -0.03], "mat": "team", "mirror": "x"},
+    {"name": "canopy", "shape": "box", "size": [0.3, 0.16, 0.03], "pos": [0, 0.55, 0.19], "mat": "glass"},
+    {"name": "roof light", "shape": "box", "size": [0.1, 0.04, 0.06], "pos": [0, 0.69, 0.08], "mat": "light"},
+    {"name": "shoulders", "shape": "sphere", "radius": 0.07, "segments": 8, "pos": [0.26, 0.5, 0.05], "mat": "metal", "mirror": "x"},
+    {"name": "drill arm", "shape": "box", "size": [0.07, 0.07, 0.24], "pos": [0.3, 0.42, 0.18], "mat": "dark"},
+    {"name": "drill bit", "shape": "cone", "radius": 0.06, "height": 0.2, "segments": 8, "pos": [0.3, 0.42, 0.38], "rot": [90, 0, 0], "mat": "metal"},
+    {"name": "claw arm", "shape": "box", "size": [0.07, 0.07, 0.24], "pos": [-0.3, 0.42, 0.18], "mat": "dark"},
+    {"name": "claw", "shape": "box", "size": [0.12, 0.04, 0.1], "pos": [-0.3, 0.42, 0.33], "mat": "metal"},
+    {"name": "exhaust", "shape": "cylinder", "radius": 0.03, "height": 0.16, "segments": 6, "pos": [0.1, 0.72, -0.14], "mat": "dark"}
+  ],
+  "detail": []
+}

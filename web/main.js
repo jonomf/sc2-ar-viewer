@@ -245,7 +245,14 @@ function rebuildModels({ index, specs, errors }) {
   if (errors.length) console.warn("model errors", errors);
 }
 watchModels(rebuildModels);
-const modelFor = (typeId) => modelLayers.get(modelTypes[types[typeId]?.[0]]);
+// index.json "types" values are a model name, or { "model": name, "scaleY": 0.35, "scale": 1.2 } for per-type tweaks
+const NO_OPT = {};
+function modelFor(typeId) {
+  const m = modelTypes[types[typeId]?.[0]];
+  if (!m) return null;
+  const ml = modelLayers.get(typeof m === "string" ? m : m.model);
+  return ml ? { ml, opt: typeof m === "string" ? NO_OPT : m } : null;
+}
 
 const tmp = new THREE.Object3D();
 const color = new THREE.Color();
@@ -295,16 +302,20 @@ function render() {
     tmp.position.set(x, Y, -y);
     tmp.rotation.set(0, facing, 0);
     let top = 1;
-    const ml = (cat === "struct" || cat === "air") ? modelFor(type) : null;
+    const mf = (cat === "struct" || cat === "air" || cat === "ground") ? modelFor(type) : null;
+    const ml = mf?.ml;
     if (ml) {
       // instanced building model: team parts take the player colour, the rest a neutral tint
       tint.setHex(0xffffff);
       if (flags & FLAG.BUILDING) tint.setHex(0xe8f4ff);
       if (flags & FLAG.CLOAKED) tint.lerp(dark, 0.5);
       if (flags & FLAG.SNAPSHOT) tint.multiplyScalar(0.5);
-      const s = modelScale(ml.model, r);
-      tmp.rotation.set(0, 0, 0);
-      tmp.scale.set(s, s * ((flags & FLAG.BUILDING) ? 0.55 : 1), s);
+      const s = modelScale(ml.model, r) * (mf.opt.scale || 1);
+      let sy = s * (mf.opt.scaleY || 1) * ((flags & FLAG.BUILDING) ? 0.55 : 1);
+      if (flags & FLAG.BURROWED) sy *= 0.25;
+      // units face their heading (model front = +Z); buildings stay square to the grid
+      tmp.rotation.set(0, ml.model.kind === "unit" ? facing + Math.PI / 2 : 0, 0);
+      tmp.scale.set(s, sy, s);
       tmp.updateMatrix();
       for (const { mesh, team } of ml.meshes) {
         if (mesh.count >= MODEL_CAP) continue;

@@ -1,5 +1,7 @@
 {
   "name": "airfield",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Airfield with a landing pad, control tower and a curved-roof hangar.",
   "parts": [

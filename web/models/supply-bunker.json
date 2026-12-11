@@ -1,5 +1,7 @@
 {
   "name": "supply-bunker",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 2,
   "notes": "Squat armored bunker with sloped skirts and stacked cargo containers on the roof.",
   "parts": [

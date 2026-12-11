@@ -1,5 +1,7 @@
 {
   "name": "refinery",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Gas extraction rig over a vent: armored collar, central pressure tank, riser pipes and a smokestack.",
   "parts": [

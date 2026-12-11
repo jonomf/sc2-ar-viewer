@@ -1,5 +1,7 @@
 {
   "name": "tech-lab",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 2,
   "notes": "Add-on lab: boxy module with chemical tanks, a glowing coil and a small dish. Connector on the west side, toward the parent building.",
   "parts": [

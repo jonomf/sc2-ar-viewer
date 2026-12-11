@@ -1,5 +1,7 @@
 {
   "name": "reactor",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 2,
   "notes": "Add-on power reactor: octagonal housing, caged glowing core and vent stacks. Connector on the west side.",
   "parts": [

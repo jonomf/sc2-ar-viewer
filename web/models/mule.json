@@ -1,0 +1,18 @@
+{
+  "name": "mule",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Heavy mining mech: big hazard-striped cab and one oversized drill arm.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.12, 0.32, 0.16], "pos": [0.14, 0.16, 0], "mat": "dark", "mirror": "x"},
+    {"name": "cab", "shape": "box", "size": [0.48, 0.42, 0.42], "pos": [0, 0.52, 0], "mat": "hazard", "bevel": 0.06},
+    {"name": "team panel", "shape": "box", "size": [0.34, 0.22, 0.02], "pos": [0, 0.52, -0.22], "mat": "team"},
+    {"name": "canopy", "shape": "box", "size": [0.32, 0.14, 0.03], "pos": [0, 0.6, 0.21], "mat": "glass"},
+    {"name": "drill arm", "shape": "box", "size": [0.1, 0.1, 0.32], "pos": [0.32, 0.5, 0.2], "mat": "dark"},
+    {"name": "drill", "shape": "cone", "radius": 0.1, "height": 0.3, "segments": 10, "pos": [0.32, 0.5, 0.48], "rot": [90, 0, 0], "mat": "metal"},
+    {"name": "beacon", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0, 0.76, 0], "mat": "light"}
+  ],
+  "detail": []
+}

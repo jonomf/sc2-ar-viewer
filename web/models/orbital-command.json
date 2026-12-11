@@ -1,0 +1,17 @@
+{
+  "name": "orbital-command",
+  "kind": "building",
+  "group": "terran-building",
+  "footprint": 5,
+  "extends": "headquarters",
+  "hide": ["radar mast", "radar dish"],
+  "notes": "Headquarters upgrade: swaps the small radar for a big orbital uplink dish.",
+  "parts": [
+    {"name": "uplink mast", "shape": "cylinder", "radius": 0.1, "height": 1.1, "segments": 10, "pos": [-0.8, 3.25, 0.3], "mat": "metal"},
+    {"name": "uplink dish", "shape": "cylinder", "radius": 0.15, "radiusTop": 0.9, "height": 0.3, "segments": 20, "pos": [-0.8, 3.9, 0.3], "rot": [30, 0, 0], "mat": "metal"},
+    {"name": "dish rim", "shape": "torus", "radius": 0.9, "tube": 0.04, "segments": 28, "pos": [-0.8, 4.04, 0.38], "rot": [30, 0, 0], "mat": "team"},
+    {"name": "feed", "shape": "cylinder", "radius": 0.03, "height": 0.55, "segments": 6, "pos": [-0.8, 4.2, 0.47], "rot": [30, 0, 0], "mat": "metal"},
+    {"name": "feed light", "shape": "sphere", "radius": 0.06, "segments": 8, "pos": [-0.8, 4.45, 0.62], "mat": "light"}
+  ],
+  "detail": []
+}

@@ -1,0 +1,19 @@
+{
+  "name": "medivac",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Boxy dropship with a rounded nose, team flank panels and twin rear engine pods.",
+  "parts": [
+    {"name": "fuselage", "shape": "box", "size": [0.65, 0.55, 1.25], "pos": [0, 0.4, 0], "mat": "hull", "bevel": 0.14},
+    {"name": "nose", "shape": "sphere", "radius": 0.32, "segments": 14, "pos": [0, 0.42, 0.6], "scale": [1, 0.85, 0.8], "mat": "hull"},
+    {"name": "canopy", "shape": "box", "size": [0.34, 0.12, 0.12], "pos": [0, 0.6, 0.72], "rot": [-25, 0, 0], "mat": "glass"},
+    {"name": "team flanks", "shape": "box", "size": [0.02, 0.28, 0.8], "pos": [0.33, 0.42, 0], "mat": "team", "mirror": "x"},
+    {"name": "engine pods", "shape": "cylinder", "radius": 0.14, "height": 0.55, "segments": 12, "pos": [0.42, 0.55, -0.5], "rot": [90, 0, 0], "mat": "hull", "mirror": "x"},
+    {"name": "engine glow", "shape": "cylinder", "radius": 0.1, "height": 0.03, "segments": 12, "pos": [0.42, 0.55, -0.79], "rot": [90, 0, 0], "mat": "light", "mirror": "x"},
+    {"name": "rear ramp", "shape": "box", "size": [0.44, 0.34, 0.03], "pos": [0, 0.32, -0.63], "mat": "dark"},
+    {"name": "skids", "shape": "box", "size": [0.05, 0.05, 1.0], "pos": [0.24, 0.1, 0], "mat": "metal", "mirror": "x"}
+  ],
+  "detail": []
+}

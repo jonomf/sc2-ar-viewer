@@ -1,5 +1,7 @@
 {
   "name": "defense-turret",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 2,
   "notes": "Missile turret: octagonal base, column, and a head with twin launcher pods.",
   "parts": [

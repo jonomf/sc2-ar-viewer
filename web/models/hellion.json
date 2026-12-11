@@ -1,0 +1,19 @@
+{
+  "name": "hellion",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.625,
+  "notes": "Fast three-wheel buggy with a nose flamethrower.",
+  "parts": [
+    {"name": "chassis", "shape": "box", "size": [0.46, 0.16, 1.0], "pos": [0, 0.25, 0], "mat": "hull", "bevel": 0.04},
+    {"name": "nose", "shape": "wedge", "size": [0.42, 0.12, 0.4], "pos": [0, 0.36, 0.32], "mat": "team"},
+    {"name": "cockpit", "shape": "box", "size": [0.26, 0.12, 0.26], "pos": [0, 0.4, -0.05], "mat": "glass", "bevel": 0.04},
+    {"name": "rear wheels", "shape": "cylinder", "radius": 0.17, "height": 0.12, "segments": 12, "pos": [0.32, 0.17, -0.32], "rot": [0, 0, 90], "mat": "dark", "mirror": "x"},
+    {"name": "front wheel", "shape": "cylinder", "radius": 0.14, "height": 0.1, "segments": 12, "pos": [0, 0.14, 0.48], "rot": [0, 0, 90], "mat": "dark"},
+    {"name": "flamer", "shape": "cylinder", "radius": 0.05, "radiusTop": 0.07, "height": 0.3, "segments": 8, "pos": [0, 0.33, 0.62], "rot": [90, 0, 0], "mat": "metal"},
+    {"name": "pilot light", "shape": "sphere", "radius": 0.04, "segments": 6, "pos": [0, 0.33, 0.78], "mat": "light"},
+    {"name": "fuel tanks", "shape": "cylinder", "radius": 0.06, "height": 0.3, "segments": 8, "pos": [0.14, 0.38, -0.38], "rot": [90, 0, 0], "mat": "metal", "mirror": "x"}
+  ],
+  "detail": []
+}

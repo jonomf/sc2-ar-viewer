@@ -17,6 +17,10 @@
   #list div { display: flex; justify-content: space-between; gap: 12px; color: #8b95a7; font-variant-numeric: tabular-nums;
     padding: 2px 6px; margin: 0 -6px; border-radius: 5px; cursor: pointer; }
   #list div:hover { background: #1b2130; }
+  #list { max-height: calc(100vh - 230px); overflow: auto; margin-top: 8px; }
+  #list div.grp { color: #6b7588; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; cursor: default; margin-top: 6px; }
+  #list div.grp:hover { background: none; }
+  #filters button { font-size: 12px; padding: 3px 7px; }
   #list div.sel { background: #2f4a7a; color: #d8dde6; }
   #info { display: none; position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100vh - 24px); overflow: auto;
     background: rgba(12,15,22,.88); border: 1px solid #222936; border-radius: 10px; padding: 10px 12px; }
@@ -41,6 +45,7 @@
 <body>
 <div id="panel">
   <h1>Building models</h1>
+  <div class="row" id="filters"></div>
   <div id="list">Loading web/models/…</div>
   <div class="row">
     <button id="spin" class="on">Turntable</button>
@@ -94,23 +99,50 @@ scene.add(holder);
 const teamMats = [];
 
 let selectedName = null, lastIndex = null, lastSpecs = {};
+let focus = null; // camera fly-to animation
+const GROUP_LABELS = { "terran-building": "Terran buildings", "terran-unit": "Terran units", "zerg-building": "Zerg buildings",
+  "zerg-unit": "Zerg units", "protoss-building": "Protoss buildings", "protoss-unit": "Protoss units", "": "Other" };
+let filter = "all";
 function rebuild({ index, specs, errors }) {
   lastIndex = index; lastSpecs = specs;
   for (const c of [...holder.children]) { holder.remove(c); c.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
   teamMats.length = 0;
-  const names = Object.keys(specs);
-  const rows = [];
-  let x = 0;
   const built = [];
-  for (const name of names) {
+  for (const name of Object.keys(specs)) {
     try { built.push(buildModel(specs[name])); }
     catch (e) { errors.push(e.message); }
   }
-  const SLOT = 7, COLS = Math.min(4, built.length || 1);
-  const rowsN = Math.ceil(built.length / COLS);
-  const total = COLS * SLOT;
-  built.forEach((m, i) => { m.slot = [(i % COLS - (COLS - 1) / 2) * SLOT, (Math.floor(i / COLS) - (rowsN - 1) / 2) * SLOT]; });
-  for (const m of built) {
+  // group the list; only the active filter's models go into the scene
+  const groups = new Map();
+  for (const m of built) { if (!groups.has(m.group)) groups.set(m.group, []); groups.get(m.group).push(m); }
+  const keys = Object.keys(GROUP_LABELS);
+  const order = [...groups.keys()].sort((a, b) => (keys.indexOf(a) + 99) % 99 - (keys.indexOf(b) + 99) % 99);
+  if (filter !== "all" && !groups.has(filter)) filter = "all";
+  document.getElementById("filters").innerHTML = ["all", ...order].map((g) =>
+    `<button data-filter="${g}" class="${g === filter ? "on" : ""}">${g === "all" ? "All" : GROUP_LABELS[g] || g} <span style="color:#8b95a7">${g === "all" ? built.length : groups.get(g).length}</span></button>`).join("");
+  document.querySelectorAll("[data-filter]").forEach((bt) => (bt.onclick = () => { filter = bt.dataset.filter; rebuild.framed = false; rebuild({ index: lastIndex, specs: lastSpecs, errors: [] }); }));
+
+  // lay out each shown group in its own band of rows; slot size fits that group's largest model
+  let zCursor = 0, widest = 0;
+  const placed = [];
+  for (const g of order) {
+    if (filter !== "all" && g !== filter) continue;
+    const list = groups.get(g);
+    const slot = Math.max(...list.map((m) => m.footprint)) + 2.5;
+    const cols = Math.min(6, Math.ceil(Math.sqrt(list.length * 1.6)));
+    list.forEach((m, i) => { m.slot = [(i % cols - (cols - 1) / 2) * slot, zCursor + Math.floor(i / cols) * slot]; placed.push(m); });
+    zCursor += Math.ceil(list.length / cols) * slot + 2;
+    widest = Math.max(widest, cols * slot);
+  }
+  const depth = Math.max(0, zCursor - 2);
+  for (const m of placed) m.slot[1] -= depth / 2 - 1;
+
+  const rows = [];
+  for (const g of order) {
+    rows.push(`<div class="grp">${GROUP_LABELS[g] || g}</div>`);
+    for (const m of groups.get(g)) rows.push(`<div data-name="${m.name}"><b>${m.name}</b><span></span></div>`);
+  }
+  for (const m of placed) {
     const g = new THREE.Group();
     let tris = 0;
     for (const { mat, geometry } of m.groups) {
@@ -121,7 +153,7 @@ function rebuild({ index, specs, errors }) {
       g.add(mesh);
       tris += geometry.attributes.position.count / 3;
     }
-    // footprint outline + a marine-sized pawn for scale
+    // footprint outline + a marine-sized pawn for scale (buildings only)
     const fp = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(m.footprint, m.footprint).rotateX(-Math.PI / 2)),
       new THREE.LineBasicMaterial({ color: 0x45e27a }));
     // selection highlight: a glowing plate under the footprint (hidden until selected)
@@ -131,24 +163,38 @@ function rebuild({ index, specs, errors }) {
     fp.position.y = 0.01;
     const wrap = new THREE.Group();
     wrap.add(g, fp, hl);
-    const pawn = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.375, 0.76, 14).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: 0xe5484d }));
-    pawn.position.set(m.footprint / 2 + 0.6, 0, m.footprint / 2 + 0.2);
-    pawn.castShadow = true;
-    wrap.add(pawn);
+    if (m.kind !== "unit") {
+      const pawn = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.375, 0.76, 14).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: 0xe5484d }));
+      pawn.position.set(m.footprint / 2 + 0.6, 0, m.footprint / 2 + 0.2);
+      pawn.castShadow = true;
+      wrap.add(pawn);
+    }
     wrap.position.set(m.slot[0], 0, m.slot[1]);
     wrap.userData.spin = g;
     Object.assign(wrap.userData, { name: m.name, model: m, tris, highlight: hl, outline: fp });
     holder.add(wrap);
-    rows.push(`<div data-name="${m.name}"><b>${m.name}</b><span>${m.footprint}×${m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris</span></div>`);
   }
   document.getElementById("list").innerHTML = rows.join("") || "No models found.";
-  document.querySelectorAll("#list [data-name]").forEach((el) => (el.onclick = () => select(el.dataset.name, true)));
+  for (const m of built) {
+    const el = document.querySelector(`#list [data-name="${m.name}"] span`);
+    const tris = m.groups.reduce((t, { geometry }) => t + geometry.attributes.position.count / 3, 0);
+    if (el) el.textContent = `${m.kind === "unit" ? "r " + m.radius : m.footprint + "×" + m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris`;
+  }
+  document.querySelectorAll("#list [data-name]").forEach((el) => (el.onclick = () => {
+    const m = built.find((b) => b.name === el.dataset.name);
+    if (m && filter !== "all" && m.group !== filter) { filter = m.group; rebuild({ index: lastIndex, specs: lastSpecs, errors: [] }); }
+    select(el.dataset.name, true);
+  }));
   if (selectedName && !holder.children.some((w) => w.userData.name === selectedName)) selectedName = null;
   select(selectedName, false); // keep the selection (and refresh its info) across hot reloads
   document.getElementById("errors").textContent = errors.join("\n");
   document.getElementById("stamp").textContent = "updated " + new Date().toLocaleTimeString();
-  const span = Math.max(8, total, rowsN * SLOT);
-  if (!rebuild.framed) { camera.position.set(0, span * 0.6, span * 0.85); rebuild.framed = true; }
+  const span = Math.max(8, widest, depth);
+  if (!rebuild.framed) {
+    focus = { t0: performance.now(), fromT: controls.target.clone(), toT: new THREE.Vector3(0, 0.5, 0),
+              fromP: camera.position.clone(), toP: new THREE.Vector3(0, span * 0.62, span * 0.8) };
+    rebuild.framed = true;
+  }
 }
 watchModels(rebuild);
 
@@ -165,7 +211,6 @@ window.__models = { holder, scene, camera };
 // ---------------------------------------------------------------- selection
 const info = document.getElementById("info");
 const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let focus = null; // camera fly-to animation
 
 function select(name, flyTo) {
   selectedName = name;
@@ -190,7 +235,8 @@ function select(name, flyTo) {
     <h2>${esc(name)}</h2>
     ${spec.notes ? `<div class="notes">${esc(spec.notes)}</div>` : ""}
     <dl>
-      <dt>Footprint</dt><dd>${m.footprint} × ${m.footprint} cells</dd>
+      <dt>Kind</dt><dd>${esc(m.kind)}${spec.base ? ` · variant of ${esc(spec.base)}` : ""}</dd>
+      ${m.kind === "unit" ? `<dt>Radius</dt><dd>${m.radius} (SC2 units)</dd>` : `<dt>Footprint</dt><dd>${m.footprint} × ${m.footprint} cells</dd>`}
       <dt>Height</dt><dd>${m.height.toFixed(2)} cells</dd>
       <dt>Parts</dt><dd>${(spec.parts || []).length} in spec → ${m.partCount} placed</dd>
       <dt>Triangles</dt><dd>${Math.round(w.userData.tris).toLocaleString()}</dd>
@@ -204,7 +250,7 @@ function select(name, flyTo) {
   info.style.display = "block";
   if (flyTo) {
     const target = new THREE.Vector3(w.position.x, m.height * 0.45, w.position.z);
-    const dist = Math.max(5, m.footprint * 2.4 + m.height);
+    const dist = Math.max(m.kind === "unit" ? 1.6 : 5, m.footprint * 2.2 + m.height * 1.2);
     const dir = camera.position.clone().sub(controls.target).normalize();
     focus = { t0: performance.now(), fromT: controls.target.clone(), toT: target, fromP: camera.position.clone(),
               toP: target.clone().addScaledVector(dir, dist) };

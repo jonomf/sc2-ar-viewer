@@ -1,0 +1,21 @@
+{
+  "name": "thor",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 3,
+  "radius": 1.25,
+  "notes": "Giant assault walker: thick legs, a broad torso, shoulder cannon pairs and big arm guns.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.32, 1.1, 0.38], "pos": [0.42, 0.55, 0], "mat": "dark", "bevel": 0.05, "mirror": "x"},
+    {"name": "feet", "shape": "box", "size": [0.45, 0.16, 0.7], "pos": [0.42, 0.08, 0.1], "mat": "metal", "bevel": 0.04, "mirror": "x"},
+    {"name": "pelvis", "shape": "box", "size": [0.9, 0.3, 0.6], "pos": [0, 1.15, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "torso", "shape": "box", "size": [1.2, 0.7, 0.85], "pos": [0, 1.6, 0], "mat": "hull", "bevel": 0.1},
+    {"name": "team chest", "shape": "box", "size": [0.8, 0.42, 0.03], "pos": [0, 1.62, 0.43], "mat": "team"},
+    {"name": "cockpit", "shape": "box", "size": [0.36, 0.12, 0.06], "pos": [0, 1.86, 0.4], "mat": "glass"},
+    {"name": "shoulder cannons", "shape": "cylinder", "radius": 0.11, "height": 0.9, "segments": 10, "pos": [0.5, 2.1, 0.1], "rot": [90, 0, 0], "mat": "metal", "repeat": {"count": 2, "step": [-0.22, 0, 0]}, "mirror": "x"},
+    {"name": "arms", "shape": "box", "size": [0.3, 0.3, 0.5], "pos": [0.78, 1.5, 0.1], "mat": "dark", "bevel": 0.04, "mirror": "x"},
+    {"name": "arm guns", "shape": "cylinder", "radius": 0.14, "height": 0.7, "segments": 12, "pos": [0.78, 1.38, 0.55], "rot": [90, 0, 0], "mat": "metal", "mirror": "x"},
+    {"name": "backpack", "shape": "box", "size": [0.8, 0.6, 0.3], "pos": [0, 1.7, -0.55], "mat": "dark", "bevel": 0.05}
+  ],
+  "detail": []
+}

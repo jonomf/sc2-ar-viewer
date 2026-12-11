@@ -1,0 +1,18 @@
+{
+  "name": "cyclone",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Four-wheeled raider with twin swiveling missile launchers.",
+  "parts": [
+    {"name": "chassis", "shape": "box", "size": [0.62, 0.24, 1.0], "pos": [0, 0.32, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "wheels", "shape": "cylinder", "radius": 0.18, "height": 0.14, "segments": 12, "pos": [0.36, 0.18, 0.32], "rot": [0, 0, 90], "mat": "dark", "mirror": "xz"},
+    {"name": "cab", "shape": "box", "size": [0.4, 0.18, 0.42], "pos": [0, 0.52, 0.1], "mat": "team", "bevel": 0.05},
+    {"name": "canopy", "shape": "box", "size": [0.3, 0.1, 0.04], "pos": [0, 0.56, 0.32], "mat": "glass"},
+    {"name": "launcher mounts", "shape": "box", "size": [0.12, 0.12, 0.12], "pos": [0.22, 0.62, -0.25], "mat": "dark", "mirror": "x"},
+    {"name": "launchers", "shape": "box", "size": [0.16, 0.16, 0.42], "pos": [0.22, 0.74, -0.2], "mat": "metal", "bevel": 0.03, "mirror": "x"},
+    {"name": "launcher tips", "shape": "box", "size": [0.12, 0.12, 0.02], "pos": [0.22, 0.74, 0.02], "mat": "vent", "mirror": "x"}
+  ],
+  "detail": []
+}

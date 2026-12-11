@@ -1,0 +1,21 @@
+{
+  "name": "marauder",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 1,
+  "radius": 0.5625,
+  "notes": "Heavy assault trooper: bulky armor, slab shoulders and arm-mounted grenade launchers.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.17, 0.48, 0.2], "pos": [0.14, 0.24, 0], "mat": "dark", "mirror": "x"},
+    {"name": "boots", "shape": "box", "size": [0.2, 0.1, 0.3], "pos": [0.14, 0.05, 0.04], "mat": "dark", "mirror": "x"},
+    {"name": "hips", "shape": "box", "size": [0.46, 0.14, 0.3], "pos": [0, 0.52, 0], "mat": "hull", "bevel": 0.04},
+    {"name": "chest", "shape": "box", "size": [0.6, 0.42, 0.42], "pos": [0, 0.76, 0], "mat": "team", "bevel": 0.08},
+    {"name": "shoulders", "shape": "box", "size": [0.24, 0.2, 0.36], "pos": [0.38, 0.9, 0], "mat": "hull", "bevel": 0.05, "mirror": "x"},
+    {"name": "launchers", "shape": "cylinder", "radius": 0.09, "height": 0.5, "segments": 10, "pos": [0.4, 0.66, 0.14], "rot": [90, 0, 0], "mat": "metal", "mirror": "x"},
+    {"name": "launcher bores", "shape": "cylinder", "radius": 0.06, "height": 0.04, "segments": 10, "pos": [0.4, 0.66, 0.4], "rot": [90, 0, 0], "mat": "vent", "mirror": "x"},
+    {"name": "helmet", "shape": "sphere", "radius": 0.14, "segments": 12, "pos": [0, 1.06, 0.03], "scale": [1, 0.9, 1], "mat": "hull"},
+    {"name": "visor", "shape": "box", "size": [0.18, 0.05, 0.04], "pos": [0, 1.06, 0.14], "mat": "glass"},
+    {"name": "backpack", "shape": "box", "size": [0.42, 0.34, 0.16], "pos": [0, 0.8, -0.28], "mat": "dark", "bevel": 0.04}
+  ],
+  "detail": []
+}

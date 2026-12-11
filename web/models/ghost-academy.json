@@ -1,0 +1,23 @@
+{
+  "name": "ghost-academy",
+  "kind": "building",
+  "group": "terran-building",
+  "footprint": 3,
+  "notes": "Covert-ops school: angled-roof hall with a glass front, a firing range and a silo hatch.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.6, 0.3, 2.4], "pos": [0, 0.15, 0], "mat": "dark", "bevel": 0.04},
+    {"name": "hall", "shape": "box", "size": [2.0, 0.7, 1.4], "pos": [-0.2, 0.65, -0.4], "mat": "hull", "bevel": 0.05},
+    {"name": "team band", "shape": "box", "size": [2.02, 0.1, 1.42], "pos": [-0.2, 0.95, -0.4], "mat": "team"},
+    {"name": "angled roof", "shape": "wedge", "size": [2.0, 0.45, 1.4], "pos": [-0.2, 1.225, -0.4], "mat": "hull"},
+    {"name": "glass front", "shape": "box", "size": [1.6, 0.2, 0.04], "pos": [-0.2, 0.7, 0.31], "mat": "glass"},
+    {"name": "range floor", "shape": "box", "size": [0.6, 0.04, 1.0], "pos": [0.85, 0.32, 0.6], "mat": "metal"},
+    {"name": "range wall L", "shape": "box", "size": [0.04, 0.25, 1.0], "pos": [0.55, 0.43, 0.6], "mat": "dark"},
+    {"name": "range wall R", "shape": "box", "size": [0.04, 0.25, 1.0], "pos": [1.15, 0.43, 0.6], "mat": "dark"},
+    {"name": "targets", "shape": "box", "size": [0.15, 0.35, 0.04], "pos": [0.85, 0.5, 1.05], "mat": "hazard"},
+    {"name": "silo hatch", "shape": "cylinder", "radius": 0.32, "height": 0.06, "segments": 16, "pos": [0.75, 0.33, -0.65], "mat": "hazard"},
+    {"name": "silo cross", "shape": "box", "size": [0.6, 0.02, 0.08], "pos": [0.75, 0.37, -0.65], "mat": "dark", "radial": 2},
+    {"name": "mast", "shape": "cylinder", "radius": 0.03, "height": 0.7, "segments": 6, "pos": [-0.95, 1.65, -0.9], "mat": "metal"},
+    {"name": "mast light", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [-0.95, 2.02, -0.9], "mat": "light"}
+  ],
+  "detail": []
+}

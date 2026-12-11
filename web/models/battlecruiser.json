@@ -1,0 +1,21 @@
+{
+  "name": "battlecruiser",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 3,
+  "radius": 1.25,
+  "notes": "Capital ship: long armored hull, wedge prow, bridge tower, side armor and four engines.",
+  "parts": [
+    {"name": "hull", "shape": "box", "size": [1.0, 0.55, 2.6], "pos": [0, 0.6, -0.1], "mat": "hull", "bevel": 0.1},
+    {"name": "prow", "shape": "wedge", "size": [1.0, 0.55, 0.6], "pos": [0, 0.6, 1.5], "mat": "hull"},
+    {"name": "team side armor", "shape": "box", "size": [0.12, 0.4, 2.0], "pos": [0.55, 0.55, 0], "mat": "team", "bevel": 0.04, "mirror": "x"},
+    {"name": "bridge tower", "shape": "box", "size": [0.45, 0.4, 0.7], "pos": [0, 1.05, -0.5], "mat": "hull", "bevel": 0.05},
+    {"name": "bridge windows", "shape": "box", "size": [0.36, 0.08, 0.03], "pos": [0, 1.12, -0.14], "mat": "glass"},
+    {"name": "deck guns", "shape": "box", "size": [0.14, 0.1, 0.3], "pos": [0.25, 0.92, 0.5], "mat": "metal", "repeat": {"count": 3, "step": [0, 0, -0.45]}, "mirror": "x"},
+    {"name": "engines", "shape": "cylinder", "radius": 0.16, "height": 0.25, "segments": 12, "pos": [0.25, 0.6, -1.45], "rot": [90, 0, 0], "mat": "metal", "repeat": {"count": 2, "step": [0, -0.0, 0]}, "mirror": "x"},
+    {"name": "lower engines", "shape": "cylinder", "radius": 0.12, "height": 0.22, "segments": 12, "pos": [0.25, 0.38, -1.45], "rot": [90, 0, 0], "mat": "metal", "mirror": "x"},
+    {"name": "engine glow", "shape": "cylinder", "radius": 0.12, "height": 0.03, "segments": 12, "pos": [0.25, 0.6, -1.59], "rot": [90, 0, 0], "mat": "light", "mirror": "x"},
+    {"name": "keel", "shape": "box", "size": [0.5, 0.12, 2.2], "pos": [0, 0.28, 0], "mat": "dark"}
+  ],
+  "detail": []
+}

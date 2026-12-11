@@ -1,0 +1,18 @@
+{
+  "name": "sensor-tower",
+  "kind": "building",
+  "group": "terran-building",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Tall sensor mast with a skyward dish and outrigger lights.",
+  "parts": [
+    {"name": "base", "shape": "cylinder", "radius": 0.45, "radiusTop": 0.35, "height": 0.3, "segments": 8, "pos": [0, 0.15, 0], "rot": [0, 22.5, 0], "mat": "dark"},
+    {"name": "mast", "shape": "cylinder", "radius": 0.12, "radiusTop": 0.08, "height": 2.0, "segments": 10, "pos": [0, 1.3, 0], "mat": "metal"},
+    {"name": "team band", "shape": "cylinder", "radius": 0.14, "height": 0.14, "segments": 10, "pos": [0, 0.6, 0], "mat": "team"},
+    {"name": "crossbar", "shape": "box", "size": [0.6, 0.04, 0.04], "pos": [0, 1.9, 0], "mat": "metal"},
+    {"name": "outrigger lights", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.3, 1.9, 0], "mat": "light", "mirror": "x"},
+    {"name": "dish", "shape": "cylinder", "radius": 0.1, "radiusTop": 0.55, "height": 0.18, "segments": 18, "pos": [0, 2.38, 0.05], "rot": [-25, 0, 0], "mat": "metal"},
+    {"name": "dish feed", "shape": "cylinder", "radius": 0.02, "height": 0.35, "segments": 6, "pos": [0, 2.6, 0.15], "rot": [-25, 0, 0], "mat": "metal"}
+  ],
+  "detail": []
+}

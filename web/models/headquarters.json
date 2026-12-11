@@ -1,5 +1,7 @@
 {
   "name": "headquarters",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 5,
   "notes": "Fortified hex command hub on four splayed landing struts, with a ramp, bay door and a control tower.",
   "parts": [

@@ -1,5 +1,7 @@
 {
   "name": "barracks",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Long prefab hall with a ribbed roof, upper deck, front blast door, side exhausts and a catwalk.",
   "parts": [

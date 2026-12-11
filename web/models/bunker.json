@@ -1,5 +1,7 @@
 {
   "name": "bunker",
+  "kind": "building",
+  "group": "terran-building",
   "footprint": 3,
   "notes": "Octagonal fortified bunker with firing slits and a roof hatch.",
   "parts": [

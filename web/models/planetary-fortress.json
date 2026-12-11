@@ -1,0 +1,17 @@
+{
+  "name": "planetary-fortress",
+  "kind": "building",
+  "group": "terran-building",
+  "footprint": 5,
+  "extends": "headquarters",
+  "hide": ["foot pads", "struts", "ramp", "underbelly", "radar mast", "radar dish"],
+  "notes": "Headquarters upgrade: settles onto a heavy armored skirt and mounts a twin-barrel roof cannon.",
+  "parts": [
+    {"name": "armored skirt", "shape": "cylinder", "radius": 2.45, "radiusTop": 2.15, "height": 1.2, "segments": 6, "pos": [0, 0.6, 0], "rot": [0, 30, 0], "mat": "dark"},
+    {"name": "skirt band", "shape": "cylinder", "radius": 2.31, "radiusTop": 2.29, "height": 0.14, "segments": 6, "pos": [0, 0.7, 0], "rot": [0, 30, 0], "mat": "team"},
+    {"name": "cannon ring", "shape": "cylinder", "radius": 0.7, "height": 0.3, "segments": 16, "pos": [-0.5, 2.85, 0.4], "mat": "metal"},
+    {"name": "cannon housing", "shape": "box", "size": [1.0, 0.45, 0.8], "pos": [-0.5, 3.2, 0.4], "mat": "hull", "bevel": 0.06},
+    {"name": "barrels", "shape": "cylinder", "radius": 0.09, "height": 1.3, "segments": 10, "pos": [-0.66, 3.25, 1.1], "rot": [90, 0, 0], "mat": "metal", "repeat": {"count": 2, "step": [0.32, 0, 0]}}
+  ],
+  "detail": []
+}
