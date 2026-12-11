@@ -556,8 +556,12 @@ async def replay_markers(path):
         except ImportError:
             # a package added to requirements.txt since run.bat last installed them
             log("installing missing requirements (requirements.txt)...")
-            await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "pip", "install", "-q", "-r",
-                                                     os.path.join(HERE, "requirements.txt")], capture_output=True)
+            r = await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "pip", "install", "-q", "-r",
+                                                         os.path.join(HERE, "requirements.txt")], capture_output=True, text=True)
+            if r.returncode:
+                log("pip install failed: " + (r.stderr or r.stdout).strip()[-400:])
+            import importlib
+            importlib.invalidate_caches()
             import replay_events
         m = await asyncio.to_thread(replay_events.markers, path)
         log(f"timeline markers: {sum(x['kind'] == 'fight' for x in m)} fights, {sum(x['kind'] == 'expand' for x in m)} expansions")

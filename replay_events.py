@@ -15,6 +15,7 @@ if "imp" not in sys.modules:          # s2protocol.versions imports it at the to
     sys.modules["imp"] = types.ModuleType("imp")
 
 import mpyq  # noqa: E402
+import s2protocol  # noqa: E402,F401  (imported here so a missing package fails at import time)
 
 LOOPS_PER_SEC = 22.4
 TOWN_HALLS = {"CommandCenter", "Nexus", "Hatchery"}
@@ -37,7 +38,6 @@ SKIP = {"Larva", "Egg", "Broodling", "Interceptor", "AdeptPhaseShift", "Locust",
 
 
 def _protocol(build):
-    import s2protocol
     vdir = os.path.join(os.path.dirname(s2protocol.__file__), "versions")
     have = sorted(int(f[8:-3]) for f in os.listdir(vdir) if f.startswith("protocol") and f[8:-3].isdigit())
     pick = build if build in have else max(have)       # unknown build: the newest protocol usually decodes fine
