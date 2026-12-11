@@ -1,0 +1,16 @@
+{
+  "name": "extractor",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Fleshy pod clamped over a gas vent, with breathing tubes and glowing green vents.",
+  "parts": [
+    {"name": "base ring", "shape": "torus", "radius": 1.15, "tube": 0.3, "segments": 20, "pos": [0, 0.25, 0], "mat": "carapace"},
+    {"name": "pod", "shape": "sphere", "radius": 0.95, "segments": 16, "pos": [0, 0.55, 0], "scale": [1, 0.9, 1], "mat": "flesh"},
+    {"name": "team plates", "shape": "sphere", "radius": 0.35, "segments": 10, "pos": [0.75, 0.75, 0], "scale": [0.5, 1, 1], "mat": "team", "radial": 4},
+    {"name": "vents", "shape": "cylinder", "radius": 0.3, "radiusTop": 0.2, "height": 0.15, "segments": 14, "pos": [0, 1.38, 0], "mat": "glow"},
+    {"name": "breathing tubes", "shape": "cylinder", "radius": 0.1, "radiusTop": 0.06, "height": 0.6, "pos": [0.55, 1.2, 0], "rot": [0, 0, -30], "mat": "flesh", "radial": 3},
+    {"name": "tube tips", "shape": "sphere", "radius": 0.07, "segments": 8, "pos": [0.72, 1.47, 0], "mat": "glow", "radial": 3}
+  ],
+  "detail": []
+}

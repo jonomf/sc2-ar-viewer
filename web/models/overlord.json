@@ -1,0 +1,18 @@
+{
+  "name": "overlord",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 1.0,
+  "notes": "Huge floating gas sac under an armored hood, trailing tentacles.",
+  "parts": [
+    {"name": "gas sac", "shape": "sphere", "radius": 0.55, "segments": 16, "pos": [0, 0.6, -0.1], "scale": [1, 0.8, 1.1], "mat": "flesh"},
+    {"name": "hood", "shape": "sphere", "radius": 0.5, "segments": 14, "pos": [0, 0.85, 0.15], "scale": [1.1, 0.6, 1], "mat": "carapace"},
+    {"name": "team plates", "shape": "sphere", "radius": 0.22, "segments": 10, "pos": [0.35, 0.95, 0], "scale": [0.5, 0.4, 1.2], "mat": "team", "mirror": "x"},
+    {"name": "face", "shape": "sphere", "radius": 0.18, "segments": 10, "pos": [0, 0.65, 0.55], "scale": [1.2, 0.8, 0.8], "mat": "carapace"},
+    {"name": "eyes", "shape": "sphere", "radius": 0.03, "segments": 6, "pos": [0.08, 0.7, 0.68], "mat": "bio", "mirror": "x"},
+    {"name": "tentacles", "shape": "cone", "radius": 0.05, "height": 0.6, "pos": [0.2, 0.12, 0], "rot": [180, 0, 0], "mat": "flesh", "radial": 5},
+    {"name": "side vents", "shape": "cone", "radius": 0.08, "height": 0.35, "pos": [0.55, 0.8, 0], "rot": [0, 0, -70], "mat": "chitin", "mirror": "x"}
+  ],
+  "detail": []
+}

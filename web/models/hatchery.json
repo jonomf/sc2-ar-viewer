@@ -1,0 +1,18 @@
+{
+  "name": "hatchery",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 5,
+  "notes": "Living hive mound: a wide fleshy dome ringed by armored shells, with a glowing maw on top and bone spikes.",
+  "parts": [
+    {"name": "mound", "shape": "sphere", "radius": 2.2, "segments": 20, "pos": [0, 0.1, 0], "scale": [1, 0.45, 1], "mat": "flesh"},
+    {"name": "shell ring", "shape": "sphere", "radius": 0.75, "segments": 12, "pos": [1.55, 0.45, 0], "rot": [0, 0, -20], "scale": [0.9, 0.7, 1.2], "mat": "carapace", "radial": 6},
+    {"name": "team plates", "shape": "sphere", "radius": 0.45, "segments": 10, "pos": [1.2, 0.95, 0], "rot": [0, 0, -28], "scale": [1, 0.35, 1.1], "mat": "team", "radial": 6},
+    {"name": "crown", "shape": "sphere", "radius": 0.9, "segments": 16, "pos": [0, 1.05, 0], "scale": [1, 0.55, 1], "mat": "carapace"},
+    {"name": "maw", "shape": "cylinder", "radius": 0.45, "radiusTop": 0.3, "height": 0.12, "segments": 16, "pos": [0, 1.5, 0], "mat": "bio"},
+    {"name": "maw lip", "shape": "torus", "radius": 0.5, "tube": 0.08, "segments": 20, "pos": [0, 1.52, 0], "mat": "chitin"},
+    {"name": "spikes", "shape": "cone", "radius": 0.12, "height": 0.8, "pos": [1.95, 0.55, 0.6], "rot": [20, 0, -40], "mat": "chitin", "radial": 6},
+    {"name": "tendrils", "shape": "cylinder", "radius": 0.12, "radiusTop": 0.04, "height": 0.9, "pos": [2.0, 0.12, 1.0], "rot": [90, 0, -10], "mat": "flesh", "radial": 5}
+  ],
+  "detail": []
+}

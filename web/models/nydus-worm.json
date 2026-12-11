@@ -1,0 +1,15 @@
+{
+  "name": "nydus-worm",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Giant worm erupting from the ground, mouth open to the sky.",
+  "parts": [
+    {"name": "burrow", "shape": "torus", "radius": 0.9, "tube": 0.2, "segments": 20, "pos": [0, 0.12, 0], "mat": "flesh"},
+    {"name": "worm", "shape": "cylinder", "radius": 0.55, "radiusTop": 0.5, "height": 2.1, "segments": 14, "pos": [0, 1.1, 0], "mat": "carapace"},
+    {"name": "segments", "shape": "torus", "radius": 0.56, "tube": 0.06, "segments": 16, "pos": [0, 0.6, 0], "mat": "team", "repeat": {"count": 3, "step": [0, 0.55, 0]}},
+    {"name": "mouth", "shape": "cylinder", "radius": 0.45, "height": 0.05, "segments": 16, "pos": [0, 2.17, 0], "mat": "bio"},
+    {"name": "teeth", "shape": "cone", "radius": 0.07, "height": 0.3, "pos": [0.45, 2.3, 0], "mat": "chitin", "radial": 8}
+  ],
+  "detail": []
+}

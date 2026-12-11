@@ -1,0 +1,15 @@
+{
+  "name": "spine-crawler",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 2,
+  "notes": "Rooted crawler with a single huge forward spine.",
+  "parts": [
+    {"name": "roots", "shape": "sphere", "radius": 0.75, "segments": 14, "pos": [0, 0.1, 0], "scale": [1, 0.35, 1], "mat": "flesh"},
+    {"name": "body", "shape": "sphere", "radius": 0.45, "segments": 12, "pos": [0, 0.45, 0], "scale": [1, 0.9, 1.2], "mat": "carapace"},
+    {"name": "team plate", "shape": "sphere", "radius": 0.28, "segments": 10, "pos": [0, 0.75, -0.1], "scale": [1, 0.4, 1.2], "mat": "team"},
+    {"name": "spine", "shape": "cone", "radius": 0.13, "height": 1.1, "pos": [0, 0.75, 0.45], "rot": [60, 0, 0], "mat": "chitin"},
+    {"name": "eye", "shape": "sphere", "radius": 0.06, "segments": 8, "pos": [0, 0.6, 0.42], "mat": "bio"}
+  ],
+  "detail": []
+}

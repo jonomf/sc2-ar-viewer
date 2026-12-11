@@ -1,0 +1,14 @@
+{
+  "name": "egg",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.25,
+  "notes": "Veined egg sac.",
+  "parts": [
+    {"name": "egg", "shape": "sphere", "radius": 0.18, "segments": 12, "pos": [0, 0.2, 0], "scale": [1, 1.2, 1], "mat": "flesh"},
+    {"name": "veins", "shape": "torus", "radius": 0.18, "tube": 0.025, "segments": 12, "pos": [0, 0.2, 0], "rot": [90, 0, 0], "mat": "team", "radial": 2},
+    {"name": "glow", "shape": "sphere", "radius": 0.05, "segments": 6, "pos": [0, 0.36, 0], "mat": "bio"}
+  ],
+  "detail": []
+}

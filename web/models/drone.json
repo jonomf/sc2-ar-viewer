@@ -1,0 +1,18 @@
+{
+  "name": "drone",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Floating worker beetle with big mandible claws and a curled tail.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.17, "segments": 12, "pos": [0, 0.38, 0], "scale": [1, 0.8, 1.3], "mat": "flesh"},
+    {"name": "shell", "shape": "sphere", "radius": 0.15, "segments": 10, "pos": [0, 0.46, -0.03], "scale": [1, 0.5, 1.3], "mat": "team"},
+    {"name": "head", "shape": "sphere", "radius": 0.1, "segments": 10, "pos": [0, 0.38, 0.22], "mat": "carapace"},
+    {"name": "claws", "shape": "cone", "radius": 0.035, "height": 0.22, "pos": [0.09, 0.33, 0.36], "rot": [100, 0, -15], "mat": "chitin", "mirror": "x"},
+    {"name": "tail", "shape": "cone", "radius": 0.07, "height": 0.3, "pos": [0, 0.3, -0.3], "rot": [-110, 0, 0], "mat": "carapace"},
+    {"name": "wings", "shape": "sphere", "radius": 0.12, "segments": 8, "pos": [0.13, 0.52, -0.05], "rot": [0, 0, -25], "scale": [1, 0.15, 0.6], "mat": "chitin", "mirror": "x"},
+    {"name": "eyes", "shape": "sphere", "radius": 0.02, "segments": 6, "pos": [0.05, 0.42, 0.3], "mat": "bio", "mirror": "x"}
+  ],
+  "detail": []
+}

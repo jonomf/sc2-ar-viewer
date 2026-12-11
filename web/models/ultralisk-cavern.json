@@ -1,0 +1,14 @@
+{
+  "name": "ultralisk-cavern",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Rocky carapace dome with giant curved tusks at its entrance.",
+  "parts": [
+    {"name": "dome", "shape": "sphere", "radius": 1.15, "segments": 16, "pos": [0, 0.2, 0], "scale": [1, 0.8, 1], "mat": "carapace"},
+    {"name": "team plates", "shape": "sphere", "radius": 0.35, "segments": 10, "pos": [0.8, 0.75, 0], "scale": [0.5, 0.7, 1], "mat": "team", "radial": 4},
+    {"name": "tusks", "shape": "cone", "radius": 0.15, "height": 1.1, "pos": [0.45, 0.6, 0.95], "rot": [60, 0, -10], "mat": "chitin", "mirror": "x"},
+    {"name": "entrance", "shape": "sphere", "radius": 0.25, "segments": 10, "pos": [0, 0.35, 1.0], "scale": [1.2, 0.8, 0.4], "mat": "bio"}
+  ],
+  "detail": []
+}

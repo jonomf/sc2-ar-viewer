@@ -26,6 +26,7 @@
 //     torus:         "radius", "tube", "segments"
 //     sphere:        "radius", "segments"
 //     "mat":   "hull" | "dark" | "metal" | "team" | "glass" | "light" | "hazard" | "vent" | "glow"
+//              | "flesh" | "carapace" | "chitin" | "bio"   (organic)
 //     "scale": [sx, sy, sz]           // stretch the shape in its own axes (e.g. sphere -> ellipsoid), before rotating
 //     "bevel": 0.05                   // rounded edges (boxes in Three.js; everything in Blender)
 //     "mirror": "x" | "z" | "xz"      // also place a mirrored copy (or three)
@@ -48,6 +49,11 @@ export const MATERIALS = {
   hazard: { color: 0xd6ac2e, roughness: 0.6,  metalness: 0.1 },
   vent:   { color: 0x23262b, roughness: 0.9,  metalness: 0.05 },
   glow:   { color: 0x22382a, roughness: 0.3,  metalness: 0,   emissive: 0x3dff6e, emissiveIntensity: 1.2 },  // gas / energy
+  // organic (Zerg)
+  flesh:    { color: 0x8a5468, roughness: 0.55, metalness: 0 },
+  carapace: { color: 0x3d2b3c, roughness: 0.4,  metalness: 0.1 },
+  chitin:   { color: 0xc9b896, roughness: 0.5,  metalness: 0 },
+  bio:      { color: 0x5a2a10, roughness: 0.4,  metalness: 0,   emissive: 0xff8a2a, emissiveIntensity: 1.3 },  // eyes, glands
 };
 export const TEAM_MAT = "team";
 

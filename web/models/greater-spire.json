@@ -1,0 +1,13 @@
+{
+  "name": "greater-spire",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 2,
+  "notes": "Spire with a second, crooked tip and wider fins.",
+  "parts": [
+    {"name": "second tip", "shape": "cone", "radius": 0.2, "height": 1.2, "pos": [0.3, 2.2, 0], "rot": [0, 0, -20], "mat": "carapace"},
+    {"name": "wide fins", "shape": "cone", "radius": 0.1, "height": 0.9, "pos": [0.42, 1.6, 0], "rot": [0, 0, -50], "mat": "chitin", "radial": 4}
+  ],
+  "detail": [],
+  "extends": "spire"
+}

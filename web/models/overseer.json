@@ -1,0 +1,16 @@
+{
+  "name": "overseer",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Sleek spotter: a tapered floating body with a large forward eye.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.38, "segments": 14, "pos": [0, 0.55, 0], "scale": [0.9, 0.7, 1.4], "mat": "flesh"},
+    {"name": "hood", "shape": "sphere", "radius": 0.33, "segments": 12, "pos": [0, 0.72, 0], "scale": [1, 0.5, 1.3], "mat": "carapace"},
+    {"name": "team fins", "shape": "cone", "radius": 0.07, "height": 0.45, "pos": [0.3, 0.75, -0.2], "rot": [-60, 0, -40], "mat": "team", "mirror": "x"},
+    {"name": "eye", "shape": "sphere", "radius": 0.12, "segments": 12, "pos": [0, 0.55, 0.5], "mat": "bio"},
+    {"name": "tentacles", "shape": "cone", "radius": 0.04, "height": 0.45, "pos": [0.12, 0.15, -0.1], "rot": [180, 0, 0], "mat": "flesh", "radial": 4}
+  ],
+  "detail": []
+}

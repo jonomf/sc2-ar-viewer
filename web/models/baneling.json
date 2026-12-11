@@ -1,0 +1,16 @@
+{
+  "name": "baneling",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Rolling acid bomb: a glowing green sac in a cracked shell on stubby legs.",
+  "parts": [
+    {"name": "acid sac", "shape": "sphere", "radius": 0.25, "segments": 14, "pos": [0, 0.32, 0], "mat": "glow"},
+    {"name": "shell", "shape": "sphere", "radius": 0.24, "segments": 12, "pos": [0, 0.4, -0.05], "scale": [1.05, 0.7, 1.1], "mat": "carapace"},
+    {"name": "team plates", "shape": "sphere", "radius": 0.14, "segments": 10, "pos": [0, 0.55, -0.08], "scale": [1, 0.4, 1.2], "mat": "team"},
+    {"name": "legs", "shape": "cone", "radius": 0.035, "height": 0.16, "pos": [0.15, 0.08, 0.12], "rot": [180, 0, 20], "mat": "carapace", "mirror": "xz"},
+    {"name": "face", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0, 0.3, 0.2], "scale": [1, 0.7, 0.6], "mat": "flesh"}
+  ],
+  "detail": []
+}

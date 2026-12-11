@@ -1,0 +1,18 @@
+{
+  "name": "zergling",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Fast low quadruped with bone scythes swept up from its back.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.18, "segments": 12, "pos": [0, 0.3, 0], "scale": [0.9, 0.75, 1.6], "mat": "flesh"},
+    {"name": "back plates", "shape": "sphere", "radius": 0.15, "segments": 10, "pos": [0, 0.38, -0.02], "scale": [0.8, 0.4, 1.4], "mat": "team"},
+    {"name": "head", "shape": "sphere", "radius": 0.11, "segments": 10, "pos": [0, 0.3, 0.3], "scale": [0.9, 0.8, 1.2], "mat": "carapace"},
+    {"name": "mandibles", "shape": "cone", "radius": 0.025, "height": 0.12, "pos": [0.05, 0.26, 0.43], "rot": [90, 0, 0], "mat": "chitin", "mirror": "x"},
+    {"name": "legs", "shape": "cone", "radius": 0.04, "height": 0.3, "pos": [0.13, 0.15, 0.14], "rot": [180, 0, 15], "mat": "carapace", "mirror": "xz"},
+    {"name": "scythes", "shape": "cone", "radius": 0.03, "height": 0.38, "pos": [0.09, 0.52, -0.08], "rot": [-50, 0, -20], "mat": "chitin", "mirror": "x"},
+    {"name": "eyes", "shape": "sphere", "radius": 0.02, "segments": 6, "pos": [0.06, 0.34, 0.38], "mat": "bio", "mirror": "x"}
+  ],
+  "detail": []
+}

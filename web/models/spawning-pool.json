@@ -1,0 +1,15 @@
+{
+  "name": "spawning-pool",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Bubbling acid pool in a fleshy rim, guarded by curved bone teeth.",
+  "parts": [
+    {"name": "rim", "shape": "torus", "radius": 1.05, "tube": 0.25, "segments": 24, "pos": [0, 0.2, 0], "mat": "flesh"},
+    {"name": "pool", "shape": "cylinder", "radius": 0.95, "height": 0.08, "segments": 24, "pos": [0, 0.18, 0], "mat": "glow"},
+    {"name": "team shells", "shape": "sphere", "radius": 0.3, "segments": 10, "pos": [1.1, 0.32, 0], "scale": [0.8, 0.5, 1.2], "mat": "team", "radial": 4},
+    {"name": "teeth", "shape": "cone", "radius": 0.1, "height": 0.7, "pos": [1.15, 0.6, 0], "rot": [0, 0, 25], "mat": "chitin", "radial": 7},
+    {"name": "bubbles", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0.3, 0.25, 0.2], "mat": "bio", "radial": 3}
+  ],
+  "detail": []
+}

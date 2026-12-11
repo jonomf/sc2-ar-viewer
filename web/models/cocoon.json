@@ -1,0 +1,15 @@
+{
+  "name": "cocoon",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Morphing cocoon: a large veined shell with a glowing seam.",
+  "parts": [
+    {"name": "shell", "shape": "sphere", "radius": 0.45, "segments": 14, "pos": [0, 0.45, 0], "scale": [1, 1.15, 1], "mat": "carapace"},
+    {"name": "seam", "shape": "torus", "radius": 0.44, "tube": 0.03, "segments": 20, "pos": [0, 0.45, 0], "rot": [90, 0, 0], "mat": "bio"},
+    {"name": "team veins", "shape": "torus", "radius": 0.45, "tube": 0.025, "segments": 18, "pos": [0, 0.45, 0], "rot": [90, 90, 0], "mat": "team"},
+    {"name": "roots", "shape": "cone", "radius": 0.07, "height": 0.25, "pos": [0.3, 0.08, 0], "rot": [0, 0, 70], "mat": "flesh", "radial": 4}
+  ],
+  "detail": []
+}

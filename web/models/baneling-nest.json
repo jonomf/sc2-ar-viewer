@@ -1,0 +1,15 @@
+{
+  "name": "baneling-nest",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Cluster of glowing green sacs in a fleshy cradle.",
+  "parts": [
+    {"name": "cradle", "shape": "sphere", "radius": 1.05, "segments": 16, "pos": [0, 0.1, 0], "scale": [1, 0.4, 1], "mat": "flesh"},
+    {"name": "sacs", "shape": "sphere", "radius": 0.32, "segments": 12, "pos": [0.45, 0.5, 0], "mat": "glow", "radial": 4},
+    {"name": "center sac", "shape": "sphere", "radius": 0.38, "segments": 12, "pos": [0, 0.75, 0], "mat": "glow"},
+    {"name": "team shells", "shape": "sphere", "radius": 0.25, "segments": 10, "pos": [0.85, 0.25, 0.4], "scale": [1, 0.5, 1], "mat": "team", "radial": 4},
+    {"name": "veins", "shape": "torus", "radius": 0.6, "tube": 0.05, "segments": 20, "pos": [0, 0.48, 0], "mat": "carapace"}
+  ],
+  "detail": []
+}

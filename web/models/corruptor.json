@@ -1,0 +1,16 @@
+{
+  "name": "corruptor",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 0.625,
+  "notes": "Bulbous flyer with forward grasping arms and glowing pores.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.32, "segments": 14, "pos": [0, 0.5, -0.05], "scale": [1, 0.9, 1.1], "mat": "flesh"},
+    {"name": "shell", "shape": "sphere", "radius": 0.26, "segments": 12, "pos": [0, 0.7, -0.05], "scale": [1.1, 0.5, 1.1], "mat": "team"},
+    {"name": "arms", "shape": "cone", "radius": 0.05, "height": 0.4, "pos": [0.18, 0.45, 0.32], "rot": [95, 0, -12], "mat": "chitin", "mirror": "x"},
+    {"name": "pores", "shape": "sphere", "radius": 0.05, "segments": 6, "pos": [0.22, 0.6, -0.05], "mat": "bio", "radial": 3},
+    {"name": "tail", "shape": "cone", "radius": 0.09, "height": 0.35, "pos": [0, 0.4, -0.4], "rot": [-110, 0, 0], "mat": "carapace"}
+  ],
+  "detail": []
+}

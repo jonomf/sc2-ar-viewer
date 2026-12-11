@@ -1,0 +1,17 @@
+{
+  "name": "roach",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 0.625,
+  "notes": "Low armored crawler: overlapping shell segments and glowing acid glands.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.28, "segments": 12, "pos": [0, 0.28, 0], "scale": [1, 0.7, 1.5], "mat": "flesh"},
+    {"name": "shells", "shape": "sphere", "radius": 0.22, "segments": 10, "pos": [0, 0.4, 0.2], "scale": [1.3, 0.5, 0.7], "mat": "carapace", "repeat": {"count": 3, "step": [0, 0.02, -0.2]}},
+    {"name": "team shell", "shape": "sphere", "radius": 0.18, "segments": 10, "pos": [0, 0.48, -0.05], "scale": [1.2, 0.4, 0.8], "mat": "team"},
+    {"name": "head", "shape": "sphere", "radius": 0.14, "segments": 10, "pos": [0, 0.26, 0.45], "scale": [1.2, 0.8, 1], "mat": "carapace"},
+    {"name": "acid glands", "shape": "sphere", "radius": 0.05, "segments": 6, "pos": [0.15, 0.3, 0.55], "mat": "glow", "mirror": "x"},
+    {"name": "legs", "shape": "cone", "radius": 0.04, "height": 0.24, "pos": [0.28, 0.12, 0.15], "rot": [180, 0, 30], "mat": "carapace", "repeat": {"count": 3, "step": [0, 0, -0.18]}, "mirror": "x"}
+  ],
+  "detail": []
+}

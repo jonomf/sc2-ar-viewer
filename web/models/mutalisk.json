@@ -1,0 +1,17 @@
+{
+  "name": "mutalisk",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Winged serpent with membranous wings and a whipping tail.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.15, "segments": 12, "pos": [0, 0.4, 0], "scale": [1, 0.8, 2], "mat": "flesh"},
+    {"name": "head", "shape": "sphere", "radius": 0.1, "segments": 10, "pos": [0, 0.42, 0.32], "scale": [0.9, 0.8, 1.3], "mat": "carapace"},
+    {"name": "wings", "shape": "sphere", "radius": 0.32, "segments": 12, "pos": [0.35, 0.48, -0.02], "rot": [0, 10, -15], "scale": [1, 0.06, 0.5], "mat": "team", "mirror": "x"},
+    {"name": "wing bones", "shape": "cone", "radius": 0.025, "height": 0.6, "pos": [0.3, 0.5, 0.1], "rot": [0, 0, -78], "mat": "chitin", "mirror": "x"},
+    {"name": "tail", "shape": "cone", "radius": 0.07, "height": 0.5, "pos": [0, 0.38, -0.45], "rot": [-95, 0, 0], "mat": "carapace"},
+    {"name": "mouth glow", "shape": "sphere", "radius": 0.035, "segments": 6, "pos": [0, 0.38, 0.45], "mat": "bio"}
+  ],
+  "detail": []
+}

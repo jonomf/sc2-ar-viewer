@@ -1,0 +1,14 @@
+{
+  "name": "infestation-pit",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Sunken pit ringed with flesh, writhing tentacles rising from the glow.",
+  "parts": [
+    {"name": "rim", "shape": "torus", "radius": 1.0, "tube": 0.3, "segments": 22, "pos": [0, 0.25, 0], "mat": "carapace"},
+    {"name": "pit glow", "shape": "cylinder", "radius": 0.8, "height": 0.06, "segments": 20, "pos": [0, 0.15, 0], "mat": "bio"},
+    {"name": "team plates", "shape": "sphere", "radius": 0.28, "segments": 10, "pos": [1.05, 0.45, 0], "scale": [0.6, 0.6, 1.1], "mat": "team", "radial": 5},
+    {"name": "tentacles", "shape": "cone", "radius": 0.1, "height": 1.0, "pos": [0.35, 0.75, 0], "rot": [0, 0, -15], "mat": "flesh", "radial": 5}
+  ],
+  "detail": []
+}

@@ -1,0 +1,17 @@
+{
+  "name": "brood-lord",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 1.0,
+  "notes": "Manta-like heavy flyer with broad wings and spawn sacs hanging underneath.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.35, "segments": 14, "pos": [0, 0.6, 0], "scale": [1, 0.7, 1.6], "mat": "flesh"},
+    {"name": "wings", "shape": "sphere", "radius": 0.5, "segments": 14, "pos": [0.6, 0.65, 0], "rot": [0, 0, -8], "scale": [1.1, 0.08, 0.7], "mat": "carapace", "mirror": "x"},
+    {"name": "team wing plates", "shape": "sphere", "radius": 0.3, "segments": 10, "pos": [0.55, 0.7, 0.05], "rot": [0, 0, -8], "scale": [1, 0.08, 0.6], "mat": "team", "mirror": "x"},
+    {"name": "spawn sacs", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0.18, 0.35, 0.1], "mat": "bio", "repeat": {"count": 2, "step": [0, 0, -0.25]}, "mirror": "x"},
+    {"name": "head", "shape": "sphere", "radius": 0.16, "segments": 10, "pos": [0, 0.62, 0.55], "scale": [1.2, 0.7, 1], "mat": "carapace"},
+    {"name": "tail", "shape": "cone", "radius": 0.1, "height": 0.6, "pos": [0, 0.55, -0.75], "rot": [-92, 0, 0], "mat": "carapace"}
+  ],
+  "detail": []
+}

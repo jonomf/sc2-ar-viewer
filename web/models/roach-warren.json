@@ -1,0 +1,15 @@
+{
+  "name": "roach-warren",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Armored carapace dome with an acid pool at its mouth.",
+  "parts": [
+    {"name": "shell", "shape": "sphere", "radius": 1.1, "segments": 16, "pos": [0, 0.15, -0.2], "scale": [1, 0.7, 0.9], "mat": "carapace"},
+    {"name": "shell ridges", "shape": "sphere", "radius": 0.45, "segments": 10, "pos": [0, 0.75, -0.2], "scale": [1.6, 0.35, 1.2], "mat": "team"},
+    {"name": "mouth", "shape": "sphere", "radius": 0.5, "segments": 12, "pos": [0, 0.3, 0.7], "scale": [1.2, 0.6, 0.6], "mat": "flesh"},
+    {"name": "acid pool", "shape": "cylinder", "radius": 0.4, "height": 0.06, "segments": 16, "pos": [0, 0.08, 1.05], "mat": "glow"},
+    {"name": "spikes", "shape": "cone", "radius": 0.1, "height": 0.6, "pos": [0.8, 0.5, -0.2], "rot": [0, 0, -35], "mat": "chitin", "radial": 5}
+  ],
+  "detail": []
+}

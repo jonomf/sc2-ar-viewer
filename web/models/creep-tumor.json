@@ -1,0 +1,14 @@
+{
+  "name": "creep-tumor",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 1,
+  "notes": "Small pulsing bulb that spreads creep.",
+  "parts": [
+    {"name": "bulb", "shape": "sphere", "radius": 0.3, "segments": 12, "pos": [0, 0.15, 0], "scale": [1, 0.7, 1], "mat": "flesh"},
+    {"name": "glow", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0, 0.3, 0], "mat": "bio"},
+    {"name": "team ring", "shape": "torus", "radius": 0.3, "tube": 0.04, "segments": 14, "pos": [0, 0.12, 0], "mat": "team"}
+  ],
+  "detail": [],
+  "radius": 0.5
+}

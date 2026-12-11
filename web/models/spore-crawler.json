@@ -1,0 +1,15 @@
+{
+  "name": "spore-crawler",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 2,
+  "notes": "Rooted crawler with an upright stalk and a spore bulb.",
+  "parts": [
+    {"name": "roots", "shape": "sphere", "radius": 0.7, "segments": 14, "pos": [0, 0.1, 0], "scale": [1, 0.35, 1], "mat": "flesh"},
+    {"name": "stalk", "shape": "cylinder", "radius": 0.2, "radiusTop": 0.14, "height": 0.9, "segments": 10, "pos": [0, 0.6, 0], "mat": "carapace"},
+    {"name": "team ring", "shape": "torus", "radius": 0.22, "tube": 0.05, "segments": 14, "pos": [0, 0.45, 0], "mat": "team"},
+    {"name": "bulb", "shape": "sphere", "radius": 0.38, "segments": 14, "pos": [0, 1.2, 0], "scale": [1, 1.1, 1], "mat": "flesh"},
+    {"name": "spore glow", "shape": "sphere", "radius": 0.18, "segments": 8, "pos": [0, 1.2, 0], "scale": [2.2, 0.4, 2.2], "mat": "bio"}
+  ],
+  "detail": []
+}

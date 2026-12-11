@@ -1,0 +1,14 @@
+{
+  "name": "larva",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 1,
+  "radius": 0.25,
+  "notes": "Small segmented grub.",
+  "parts": [
+    {"name": "segments", "shape": "sphere", "radius": 0.08, "segments": 8, "pos": [0, 0.08, -0.12], "scale": [1, 0.8, 1], "mat": "flesh", "repeat": {"count": 3, "step": [0, 0, 0.11]}},
+    {"name": "head", "shape": "sphere", "radius": 0.07, "segments": 8, "pos": [0, 0.08, 0.22], "mat": "carapace"},
+    {"name": "team dot", "shape": "sphere", "radius": 0.05, "segments": 6, "pos": [0, 0.15, 0], "scale": [1, 0.5, 1], "mat": "team"}
+  ],
+  "detail": []
+}

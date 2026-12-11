@@ -1,0 +1,18 @@
+{
+  "name": "ultralisk",
+  "kind": "unit",
+  "group": "zerg-unit",
+  "footprint": 2,
+  "radius": 1.0,
+  "notes": "Massive armored beast with huge curved scythe tusks and plated back.",
+  "parts": [
+    {"name": "legs", "shape": "cylinder", "radius": 0.14, "radiusTop": 0.18, "height": 0.7, "segments": 10, "pos": [0.38, 0.35, 0.3], "mat": "carapace", "mirror": "xz"},
+    {"name": "body", "shape": "sphere", "radius": 0.6, "segments": 14, "pos": [0, 0.95, 0], "scale": [1, 0.75, 1.3], "mat": "flesh"},
+    {"name": "back plates", "shape": "sphere", "radius": 0.32, "segments": 10, "pos": [0, 1.3, 0.2], "scale": [1.5, 0.45, 0.9], "mat": "team", "repeat": {"count": 3, "step": [0, -0.05, -0.35]}},
+    {"name": "head", "shape": "sphere", "radius": 0.28, "segments": 12, "pos": [0, 0.9, 0.75], "scale": [1.1, 0.8, 1], "mat": "carapace"},
+    {"name": "scythes", "shape": "cone", "radius": 0.1, "height": 1.2, "pos": [0.42, 1.35, 0.85], "rot": [40, 0, -35], "mat": "chitin", "mirror": "x"},
+    {"name": "tusks", "shape": "cone", "radius": 0.06, "height": 0.4, "pos": [0.15, 0.75, 1.0], "rot": [110, 0, 0], "mat": "chitin", "mirror": "x"},
+    {"name": "eyes", "shape": "sphere", "radius": 0.035, "segments": 6, "pos": [0.12, 0.98, 1.0], "mat": "bio", "mirror": "x"}
+  ],
+  "detail": []
+}

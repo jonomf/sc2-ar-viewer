@@ -1,0 +1,15 @@
+{
+  "name": "evolution-chamber",
+  "kind": "building",
+  "group": "zerg-building",
+  "footprint": 3,
+  "notes": "Ribbed dome with a pulsing gland and a ring of shells.",
+  "parts": [
+    {"name": "dome", "shape": "sphere", "radius": 1.15, "segments": 18, "pos": [0, 0.2, 0], "scale": [1, 0.75, 1], "mat": "flesh"},
+    {"name": "ribs", "shape": "torus", "radius": 1.0, "tube": 0.08, "segments": 24, "pos": [0, 0.2, 0], "rot": [90, 0, 0], "mat": "carapace", "radial": 3},
+    {"name": "team plates", "shape": "sphere", "radius": 0.32, "segments": 10, "pos": [0.9, 0.55, 0], "scale": [0.5, 0.9, 1], "mat": "team", "radial": 4},
+    {"name": "gland", "shape": "sphere", "radius": 0.26, "segments": 12, "pos": [0, 1.05, 0], "mat": "bio"},
+    {"name": "gland cap", "shape": "torus", "radius": 0.3, "tube": 0.06, "segments": 16, "pos": [0, 1.02, 0], "mat": "chitin"}
+  ],
+  "detail": []
+}
