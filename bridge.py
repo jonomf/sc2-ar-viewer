@@ -63,7 +63,7 @@ class Hub:
         log(f"viewer connected ({len(self.clients)} total)")
         try:
             await ws.send(json.dumps({"type": "hello", "id": cid}))
-            for key in ("replays", "meta", "map", "types"):
+            for key in ("replays", "meta", "markers", "map", "types"):
                 if key in self.cached:
                     await ws.send(self.cached[key])
             if self.last_frame:
@@ -145,6 +145,16 @@ def serve_static(connection, request):
     from websockets.datastructures import Headers
     from websockets.http11 import Response
     path = request.path.split("?", 1)[0]
+    if path.endswith("/models/_version"):
+        # one tiny request tells the viewer whether any model file changed (instead of fetching them all)
+        d = os.path.join(WEB, "models")
+        sig = "%d" % sum(int(os.stat(os.path.join(d, f)).st_mtime_ns // 1000000) + i * 7919
+                         for i, f in enumerate(sorted(os.listdir(d))) if f.endswith(".json"))
+        from websockets.datastructures import Headers as H
+        from websockets.http11 import Response as Rs
+        body = sig.encode()
+        return Rs(200, "OK", H([("Content-Type", "text/plain"), ("Content-Length", str(len(body))),
+                                ("Cache-Control", "no-store"), ("Access-Control-Allow-Origin", "*")]), body)
     if path.endswith("/"):
         path += "index.html"
     full = os.path.normpath(os.path.join(WEB, path.lstrip("/")))
@@ -377,10 +387,19 @@ def pack_units(ob, tags):
                  (FLAG_CLOAKED if u.cloak in (1, 2) else 0))
         hp_max = u.health_max + u.shield_max
         hp = (u.health + u.shield) / hp_max if hp_max else 1
+        # [id, type, owner, x, y, z, facing, radius, hp+shield fraction, flags, target id, weapon cooldown]
+        # (target / cooldown are only reported for the observed player's units; 0 otherwise)
+        target = tags(u.engaged_target_tag) if u.engaged_target_tag else 0
         units.append([tags(u.tag), u.unit_type, u.owner,
                       round(u.pos.x, 2), round(u.pos.y, 2), round(u.pos.z, 2),
-                      round(u.facing, 2), round(u.radius, 2), round(hp, 2), flags])
+                      round(u.facing, 2), round(u.radius, 2), round(hp, 3), flags,
+                      target, round(u.weapon_cooldown, 2)])
     return units
+
+
+def dead_ids(ob, tags):
+    """Units that died since the last observation (only ones the viewer has seen)."""
+    return [tags.ids[t] for t in ob.raw_data.event.dead_units if t in tags.ids]
 
 
 def build_actions(sc, cmds, tags):
@@ -450,7 +469,7 @@ async def stream_loop(hub, game, sc, args, realtime=False):
         ob = o.observation.observation
         pc = ob.player_common
         await hub.broadcast({"type": "frame", "loop": ob.game_loop, "dt": 1 / args.fps,
-                             "units": pack_units(ob, tags),
+                             "units": pack_units(ob, tags), "dead": dead_ids(ob, tags),
                              "eco": [pc.minerals, pc.vespene, pc.food_used, pc.food_cap]})
         next_t += 1 / args.fps
         await asyncio.sleep(max(0, next_t - time.monotonic()))
@@ -503,6 +522,7 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
         await hub.broadcast({"type": "meta", "map": info.map_name, "players": players,
                              "duration": info.game_duration_loops, "source": "replay",
                              "replay": os.path.basename(replay)}, cache=True)
+        await hub.broadcast({"type": "markers", "markers": await replay_markers(replay)}, cache=True)
 
         seek_to = None
         while True:  # one iteration per playthrough (restart / loop at end / seek backwards)
@@ -526,6 +546,25 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
             log("replay finished" if reason == "ended" else "restarting")
             await hub.broadcast({"type": "reset"})
             await asyncio.sleep(1)
+
+
+async def replay_markers(path):
+    """Fights and expansions read straight from the replay file (see replay_events.py)."""
+    try:
+        try:
+            import replay_events
+        except ImportError:
+            # a package added to requirements.txt since run.bat last installed them
+            log("installing missing requirements (requirements.txt)...")
+            await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "pip", "install", "-q", "-r",
+                                                     os.path.join(HERE, "requirements.txt")], capture_output=True)
+            import replay_events
+        m = await asyncio.to_thread(replay_events.markers, path)
+        log(f"timeline markers: {sum(x['kind'] == 'fight' for x in m)} fights, {sum(x['kind'] == 'expand' for x in m)} expansions")
+        return m
+    except Exception as e:  # missing s2protocol, unknown build, odd replay: just no markers
+        log(f"timeline markers unavailable: {e}")
+        return []
 
 
 def find_cached_map(name):
@@ -647,6 +686,11 @@ async def run_demo(hub, args):
     if fake_replay:  # pretend to be a replay so the timeline / replay picker can be exercised without SC2
         fake_list = [{"path": f"C:\\demo\\Demo Plateau ({n}).SC2Replay", "name": f"Demo Plateau ({n})", "kb": 40 + n} for n in range(30, 0, -1)]
         await hub.broadcast({"type": "replays", "replays": fake_list}, cache=True)
+        fake_marks = [{"loop": int(LOOPS_PER_SEC * (14 + 40 * k)), "kind": "fight", "player": 0, "value": 900 + 400 * (k % 4),
+                       "label": f"Fight · P1 -{0.4 + 0.2 * (k % 3):.1f}k vs P2 -{0.5 + 0.3 * (k % 2):.1f}k · 12s"} for k in range(15)]
+        fake_marks += [{"loop": int(LOOPS_PER_SEC * s), "kind": "expand", "player": 1 + i % 2, "value": 0,
+                        "label": f"P{1 + i % 2} expands"} for i, s in enumerate((75, 110, 260, 300, 470))]
+        await hub.broadcast({"type": "markers", "markers": sorted(fake_marks, key=lambda m: m["loop"])}, cache=True)
     await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "replay" if fake_replay else "demo",
                          "duration": int(LOOPS_PER_SEC * 600) if fake_replay else 0, "you": None if fake_replay else 1,
                          "replay": "Demo Plateau (30).SC2Replay" if fake_replay else None,
@@ -678,6 +722,7 @@ async def run_demo(hub, args):
                            "off": (rng.uniform(-3, 3), rng.uniform(-3, 3)), "kind": "air"}); nid += 1
     loop = 0
     last = {}  # id -> (x, y) last sent position
+    COOLDOWN = {48: 0.61, 73: 0.86, 35: 1.43, 80: 0.36}   # seconds between shots, roughly
     by_id = {m["id"]: m for m in movers}
     while True:
         if hub.seek_request is not None:
@@ -710,8 +755,10 @@ async def run_demo(hub, args):
         if hub.paused:
             await asyncio.sleep(0.05)
             continue
-        loop += round(LOOPS_PER_SEC * hub.speed / args.fps)
+        step = round(LOOPS_PER_SEC * hub.speed / args.fps)
+        loop += step
         t = loop / LOOPS_PER_SEC
+        dead = []
         units = [[s[0], s[1], s[2], round(s[3], 2), round(s[4], 2), round(z(s[3], s[4]), 2), 0, s[6], 1, 0]
                  for s in static]
         fight = 0.5 - 0.5 * math.cos(t * 2 * math.pi / 40)  # armies march to mid and back every 40s
@@ -745,13 +792,42 @@ async def run_demo(hub, args):
                         x += dx / d * stepd; y += dy / d * stepd
                         facing = math.atan2(dy, dx)
                     ctl["pos"] = [x, y]
+            if m.get("dead_until", -1) > t:
+                last.pop(m["id"], None)
+                continue
             last[m["id"]] = (x, y)
             hp = 1 - 0.6 * fight * (0.5 + 0.5 * math.sin(m["id"])) if m["kind"] != "worker" else 1
+            # demo combat: shoot the nearest enemy in range; deaths near the peak of each clash
+            target, cd = 0, 0.0
+            if m["kind"] != "worker":
+                m["cd"] = max(0.0, m.get("cd", 0.0) - step / LOOPS_PER_SEC)
+                foe, fd = None, 7.0
+                for o in movers:
+                    if o["owner"] != m["owner"] and o["kind"] != "worker" and o["id"] in last and o.get("dead_until", -1) <= t:
+                        ox, oy = last[o["id"]]
+                        d = math.hypot(ox - x, oy - y)
+                        if d < fd:
+                            foe, fd = o, d
+                if foe:
+                    if m["cd"] <= 0:
+                        m["cd"] = COOLDOWN[m["type"]]
+                        m["dmg"] = m.get("dmg", 0) + 0.06
+                        foe["dmg"] = foe.get("dmg", 0) + 0.05
+                    target = foe["id"] if m["owner"] == 1 else 0   # like SC2: only the observed player reports targets
+                    cd = round(m["cd"], 2) if m["owner"] == 1 else 0.0
+                hp = max(0.05, 1 - m.get("dmg", 0) * 0.5) if foe else hp
+                if foe and fight > 0.9 and rng.random() < 0.012 * hub.speed:
+                    m["dead_until"] = t + 7; m["dmg"] = 0
+                    dead.append(m["id"])
+                    continue
+                if fight < 0.3:
+                    m["dmg"] = 0
             zz = z(x, y) + (3.5 if fly else 0)
             radius = {45: 0.375, 84: 0.375, 48: 0.375, 73: 0.5, 35: 0.75, 80: 1.0}[m["type"]]
             units.append([m["id"], m["type"], m["owner"], round(x, 2), round(y, 2), round(zz, 2),
                           round(facing, 2), radius, round(max(0.05, hp), 2), FLAG_FLYING if fly else 0])
-        await hub.broadcast({"type": "frame", "loop": loop, "dt": 1 / args.fps, "units": units})
+            units[-1] += [target, cd] if m["kind"] != "worker" else [0, 0.0]
+        await hub.broadcast({"type": "frame", "loop": loop, "dt": 1 / args.fps, "units": units, "dead": dead})
         await asyncio.sleep(1 / args.fps)
 
 

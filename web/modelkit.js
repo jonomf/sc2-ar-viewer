@@ -69,12 +69,13 @@ export function makeMaterial(key) {
   return new THREE.MeshStandardMaterial({ ...m, flatShading: false });
 }
 
-function partGeometry(p) {
-  const seg = p.segments ?? 16;
+// lod 0 = full; lod 1 = the far-away version: few sides on round parts, no rounded edges
+function partGeometry(p, lod = 0) {
+  const seg = lod ? Math.min(p.segments ?? 16, p.shape === "sphere" ? 8 : 7) : (p.segments ?? 16);
   switch (p.shape) {
     case "box": {
       const [w, h, d] = p.size || [1, 1, 1];
-      const b = Math.min(p.bevel || 0, Math.min(w, h, d) / 2 - 1e-3);
+      const b = lod ? 0 : Math.min(p.bevel || 0, Math.min(w, h, d) / 2 - 1e-3);
       return b > 0.005 ? new RoundedBoxGeometry(w, h, d, 2, b) : new THREE.BoxGeometry(w, h, d);
     }
     case "wedge": {
@@ -91,9 +92,9 @@ function partGeometry(p) {
     case "cone":
       return new THREE.CylinderGeometry(0, p.radius ?? 0.5, p.height ?? 1, seg);
     case "torus":
-      return new THREE.TorusGeometry(p.radius ?? 0.5, p.tube ?? 0.1, 8, seg).rotateX(Math.PI / 2);
+      return new THREE.TorusGeometry(p.radius ?? 0.5, p.tube ?? 0.1, lod ? 4 : 8, seg).rotateX(Math.PI / 2);
     case "sphere":
-      return new THREE.SphereGeometry(p.radius ?? 0.5, seg, Math.max(6, seg >> 1));
+      return new THREE.SphereGeometry(p.radius ?? 0.5, seg, lod ? Math.max(4, seg >> 1) : Math.max(6, seg >> 1));
     default:
       throw new Error(`unknown shape "${p.shape}"`);
   }
@@ -137,13 +138,15 @@ function placements(p) {
  * Build a model spec into one merged geometry per material.
  * Returns { name, footprint, groups: [{ mat, geometry }], height, partCount }
  */
-export function buildModel(spec) {
+export function buildModel(spec, { lod = 0 } = {}) {
   const byMat = new Map();
   const m4 = new THREE.Matrix4();
   let partCount = 0;
+  const tiny = (spec.footprint || 3) * 0.045;   // lod 1 drops parts smaller than this (cells)
   (spec.parts || []).forEach((p, idx) => {
+    if (lod && partSize(p) < tiny) return;
     let base;
-    try { base = partGeometry(p); }
+    try { base = partGeometry(p, lod); }
     catch (err) { throw new Error(`${spec.name || "model"} part ${idx}${p.name ? ` (${p.name})` : ""}: ${err.message}`); }
     if (base.index) base = base.toNonIndexed();
     base.deleteAttribute("uv");
@@ -169,6 +172,68 @@ export function buildModel(spec) {
   const footprint = spec.footprint || 3;
   return { name: spec.name, kind: spec.kind || "building", group: spec.group || "", footprint,
            radius: spec.radius || footprint / 2 + 0.25, groups, height: box.isEmpty() ? 1 : box.max.y, partCount };
+}
+
+function partSize(p) {
+  const sc = p.scale || [1, 1, 1], m = Math.max(...sc);
+  if (p.size) return Math.max(...p.size.map((v, i) => v * sc[i]));
+  return 2 * Math.max(p.radius ?? 0.5, p.radiusTop ?? 0, (p.height ?? 0) / 2) * m;
+}
+
+/**
+ * One geometry for the whole model, for the shared board material (makeBoardMaterial): each vertex
+ * carries its material's colour, glow, roughness/metalness and whether it takes the team colour.
+ */
+export function mergeModel(model) {
+  const parts = model.groups.map(({ mat, geometry }) => {
+    const m = MATERIALS[mat] || MATERIALS.hull;
+    const g = geometry.clone(), n = g.attributes.position.count;
+    const c = new THREE.Color(m.color), e = new THREE.Color(m.emissive ?? 0).multiplyScalar(m.emissiveIntensity ?? 1);
+    const col = new Float32Array(n * 3), emi = new Float32Array(n * 3), rm = new Float32Array(n * 2), team = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      col.set([c.r, c.g, c.b], i * 3); emi.set([e.r, e.g, e.b], i * 3);
+      rm[i * 2] = m.roughness ?? 0.6; rm[i * 2 + 1] = m.metalness ?? 0.1; team[i] = mat === TEAM_MAT ? 1 : 0;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setAttribute("aEmissive", new THREE.BufferAttribute(emi, 3));
+    g.setAttribute("aRM", new THREE.BufferAttribute(rm, 2));
+    g.setAttribute("aTeam", new THREE.BufferAttribute(team, 1));
+    return g;
+  });
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((g) => g.dispose());
+  return merged;
+}
+
+/**
+ * The one material every board model shares (one shader, one draw per model).
+ * Per instance: instanceColor = team colour; aTint (vec4) = colour for the non-team parts in rgb,
+ * and a white flash in a (hit flash).
+ */
+let boardMaterial = null;
+export function makeBoardMaterial() {
+  if (boardMaterial) return boardMaterial;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>
+attribute vec3 aEmissive; attribute vec2 aRM; attribute float aTeam; attribute vec4 aTint;
+varying vec3 vEmis; varying vec2 vRM;`)
+      .replace("#include <color_vertex>", `
+vColor = color.xyz;
+#ifdef USE_INSTANCING_COLOR
+vColor *= mix(aTint.xyz, instanceColor.xyz, aTeam);
+#endif
+vEmis = aEmissive * aTint.xyz + vec3(aTint.w * 0.9);
+vRM = aRM;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vEmis; varying vec2 vRM;")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRM.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vRM.y;")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vEmis;");
+  };
+  m.customProgramCacheKey = () => "sc2-board-model";
+  return (boardMaterial = m);
 }
 
 /** World-units scale for a model drawn at a unit with SC2 radius r. */
@@ -197,9 +262,15 @@ export function watchModels(onChange, { base = "models/", interval = 1200 } = {}
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     return r.text();
   }
+  let version = null, slow = 0;
   async function tick() {
     if (stopped) return;
     try {
+      // the bridge answers models/_version with a stamp of every model file: only refetch when it changes
+      const v = await fetch(base + "_version?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+      if (v !== null && v === version) { timer = setTimeout(tick, interval); return; }
+      if (v === null && seen.has("sig") && ++slow % 5) { timer = setTimeout(tick, interval); return; } // no stamp: full check every 5th tick
+      version = v;
       const indexText = await grab("index.json");
       const index = JSON.parse(indexText);
       const files = Object.entries(index.models || {});

@@ -26,6 +26,11 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
   - Orders: right-click for a smart command (move, attack, follow or gather). Press A then click for attack-move, M then click for move. S stops, H holds position.
   - Camera: hold Space and drag, or middle-drag.
 
+- **Timeline markers** (replays): above the slider, orange diamonds are fights (bigger means more was lost) and dots in a player's colour are expansions. Hover one for details and click to jump there. They're read straight from the replay file when it loads, using Blizzard's `s2protocol`; the bridge installs it itself the first time if it's missing.
+- **Fights:** tracers fly from attacker to target, units flash when hit, and deaths leave a burst, a ring and some debris. SC2 only reports targets for player 1's units in a replay, so shots at player 1 are drawn from the nearest enemy that could have fired them.
+- **Motion** is drawn about 0.2 s behind the newest frame and blended between frames, so units glide even when frames arrive unevenly.
+- **Frame rate:** add `?perf` to the address (e.g. `https://10.0.0.14:8443/?perf`) to show fps, worst frame time, draw calls and triangles. On the Quest it appears on the info panel.
+
 ## Quest 3 mixed reality
 1. Make sure the Quest and this PC are on the same Wi-Fi.
 2. In the Quest Browser, open **https://10.0.0.14:8443**. The bridge prints the current address at startup in case your PC's IP changes.
@@ -68,10 +73,19 @@ The screen streams peer-to-peer over your home network (WebRTC), with no outside
 
 The next thing to try is Blizzard's official API map packs from the s2client-proto page. Downloading one means agreeing to Blizzard's AI/ML license; it then gets unzipped into that `Maps` folder.
 
+## Performance notes
+- Every model has a full-detail and a cheap version. A unit uses the full one only when it's big in your view (leaning in, or close in room scale).
+- Each model is one draw: material colours, glow and team colour are stored per vertex, and all models share one material.
+- Empty meshes are hidden. In the headset the shadow map is refreshed every other frame.
+- The viewer checks `models/_version` (one small request) instead of refetching every model file to pick up edits.
+
 ## Files
 - `bridge.py`: SC2 API ↔ WebSocket. Handles replay, live and demo modes, plus static file serving on :8080 (http) and :8443 (https).
+- `replay_events.py`: reads a replay's event log (no SC2 needed) for the timeline markers. Try `python replay_events.py game.SC2Replay`.
 - `supervisor.py`: keeps the bridge running and restarts it when code or `control.json` changes.
 - `web/main.js`: the scene, terrain mesh, instanced units, HUD and network code.
+- `web/effects.js`: tracers, hit sparks and death bursts.
+- `web/modelkit.js`: builds models from the JSON specs (full and cheap versions) and the shared board material.
 - `web/command.js`: selection and commands (desktop input, plus picking helpers used in XR).
 - `web/xr.js`: the WebXR session, table placement, grab/scale, room scale, in-headset HUD, XR commanding and the screen panel.
 - `web/cast.html` + `web/screen.js`: stream the PC screen to the headset and show it as a panel in the scene.

@@ -8,3 +8,5 @@ control.json
 .sc2pid
 certs/
 maps/
+_to_delete/
+*.bundle

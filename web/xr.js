@@ -151,7 +151,7 @@ export function setupXR(ctx) {
       const el = els.find((e) => x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h) || null;
       best = { obj: hud, el, key: el ? prefix + el.id : null, x, y, dist: hit.distance, point: hit.point };
     };
-    test(main, HUD_EL, "hud:");
+    test(main, [...markerEls(), ...HUD_EL], "hud:");
     test(list, list.mesh.visible ? listEls() : [], "list:");
     if (screen?.panel.visible) {
       const hit = r.intersectObject(screen.picture, false)[0];
@@ -400,7 +400,7 @@ export function setupXR(ctx) {
   }
 
   // ------------------------------------------------------------ info panel (lives in the room, not on the board)
-  const HUD_W = 1024, HUD_H = 460, HUD_M = 0.42;          // canvas px, and metres wide
+  const HUD_W = 1024, HUD_H = 496, HUD_M = 0.42;          // canvas px, and metres wide
   const LIST_H = 660, LIST_PER = 8;
   const mkPanel = (h) => {
     const canvas = document.createElement("canvas");
@@ -424,22 +424,43 @@ export function setupXR(ctx) {
   let hudAt = 0, hudNeedsPlacing = false, hudMoved = false;
   let hoverKey = null, hoverX = null, listPage = 0, scrubLoop = null;
 
-  const info = () => ctx.hudInfo();
+  let infoCache = null, infoAt = -1;
+  const info = () => {          // once per frame, not once per button check
+    if (infoAt !== frameCount || !infoCache) { infoCache = ctx.hudInfo(); infoAt = frameCount; }
+    return infoCache;
+  };
+  let frameCount = 0, hudSig = "";
   const canSeek = () => { const i = info(); return i.source === "replay" && i.duration > 0; };
   const fmt = (loop) => { const s = Math.max(0, Math.floor(loop / 22.4)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  const TRACK = { x: 150, y: 236, w: 842, h: 64 };        // hit area; the bar is drawn through its middle
+  const TRACK = { x: 150, y: 262, w: 842, h: 64 };        // hit area; the bar is drawn through its middle
   const trackLoop = (x) => Math.min(1, Math.max(0, (x - TRACK.x - 12) / (TRACK.w - 24))) * info().duration;
 
+  const MARK_Y = 222, MARK_H = 36;
+  const markX = (m) => TRACK.x + 12 + (TRACK.w - 24) * Math.min(1, m.loop / info().duration);
+  // one hit box per timeline marker, rebuilt when the list changes
+  let markEls = [], markSrc = null;
+  function markerEls() {
+    const i = info();
+    if (!canSeek()) return [];
+    if (markSrc !== i.markers) {
+      markSrc = i.markers;
+      markEls = i.markers.map((m, k) => {
+        const cx = markX(m), half = m.kind === "fight" ? 13 : 10;
+        return { id: "mark" + k, kind: "marker", m, x: cx - half, y: MARK_Y, w: half * 2, h: MARK_H, press: () => ctx.seekTo(m.loop) };
+      });
+    }
+    return markEls;
+  }
   const HUD_EL = [
-    { id: "play", kind: "button", x: 32, y: 236, w: 100, h: 64, disabled: () => !canSeek(), on: () => !info().paused,
+    { id: "play", kind: "button", x: 32, y: 262, w: 100, h: 64, disabled: () => !canSeek(), on: () => !info().paused,
       label: () => (info().paused ? "▶" : "❚❚"), press: () => ctx.togglePause() },
     { id: "track", kind: "track", ...TRACK, disabled: () => !canSeek() },
-    { id: "replays", kind: "button", x: 32, y: 320, w: 360, h: 64, disabled: () => info().source !== "replay" || !info().replays.length,
+    { id: "replays", kind: "button", x: 32, y: 350, w: 360, h: 64, disabled: () => info().source !== "replay" || !info().replays.length,
       on: () => list.mesh.visible, label: () => (list.mesh.visible ? "Hide replays" : "Replays…"),
       press: () => { list.mesh.visible = !list.mesh.visible; if (list.mesh.visible) listPage = Math.floor(currentIndex() / LIST_PER) || 0; drawList(); } },
-    { id: "room", kind: "button", x: 412, y: 320, w: 288, h: 64, on: () => roomScale,
+    { id: "room", kind: "button", x: 412, y: 350, w: 288, h: 64, on: () => roomScale,
       label: () => (roomScale ? "Back to tabletop" : "Room scale"), press: () => toggleRoomScale() },
-    { id: "tilt", kind: "button", x: 720, y: 320, w: 272, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
+    { id: "tilt", kind: "button", x: 720, y: 350, w: 272, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
       label: () => (roomScale ? "Tilt (tabletop only)" : `Tilt: ${tilt ? "on" : "off"}`), press: () => setTilt(!tilt) },
   ];
   const currentIndex = () => {
@@ -511,7 +532,7 @@ export function setupXR(ctx) {
       const hx = x0 + (x1 - x0) * frac, hot = hoverKey === "hud:track" || scrubLoop != null;
       g.fillStyle = hot ? "#cfe1ff" : "#eef2f8"; g.beginPath(); g.arc(hx, barY, hot ? 17 : 13, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#8b95a7"; g.font = "24px system-ui, sans-serif"; g.textAlign = "right";
-      g.fillText(fmt(i.duration), x1, TRACK.y + 2); g.textAlign = "left";
+      g.fillText(fmt(i.duration), x1, TRACK.y + TRACK.h - 2); g.textAlign = "left";
       const px = scrubLoop != null ? hx : hoverKey === "hud:track" && hoverX != null ? Math.min(x1, Math.max(x0, hoverX)) : null;
       if (px != null) {
         const t = fmt(scrubLoop ?? trackLoop(px));
@@ -525,9 +546,36 @@ export function setupXR(ctx) {
       g.fillStyle = "#5d6577"; g.font = "24px system-ui, sans-serif";
       g.fillText(i.source === "live" ? "live game" : "timeline: replays only", x0 + 8, TRACK.y + 2);
     }
+    // timeline markers: orange diamonds for fights (bigger = more lost), dots in the player's colour for expansions
+    let tipFor = null;
+    for (const el of markerEls()) {
+      const m = el.m, cx = el.x + el.w / 2, cy = MARK_Y + MARK_H / 2, hot = hoverKey === "hud:" + el.id;
+      if (hot) tipFor = el;
+      g.save(); g.translate(cx, cy);
+      if (m.kind === "fight") {
+        const r = (6 + Math.min(7, Math.sqrt(m.value) / 14)) * (hot ? 1.35 : 1);
+        g.rotate(Math.PI / 4); g.fillStyle = hot ? "#ffc38a" : "#ff9a4a"; g.fillRect(-r, -r, r * 2, r * 2);
+      } else {
+        const p = i.players.find((q) => q.id === m.player);
+        g.fillStyle = p?.color || "#9aa3b2"; g.beginPath(); g.arc(0, 0, hot ? 9 : 6, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "#e8ecf4"; g.lineWidth = 2; g.stroke();
+      }
+      g.restore();
+    }
     for (const el of HUD_EL) if (el.kind === "button") drawButton(g, el, "hud:");
     g.fillStyle = "#6b7588"; g.font = "24px system-ui, sans-serif";
-    g.fillText("point + trigger / pinch · drag the timeline to seek · grab the panel to move it", 32, 432);
+    if (i.perf) {   // ?perf in the URL: frame rate instead of the hint
+      g.fillStyle = "#9fe0a8"; g.font = "26px ui-monospace, monospace";
+      g.fillText(`${i.perf.fps} fps · worst ${i.perf.ms} ms · ${i.perf.calls} draws · ${(i.perf.tris / 1000).toFixed(0)}k tris`, 32, 466);
+    } else g.fillText("point + trigger / pinch · drag the timeline · tap a marker to jump to it · grab the panel to move it", 32, 466);
+    if (tipFor) {
+      const m = tipFor.m, label = `${fmt(m.loop)}  ${m.label.replace(/P(\d)/g, (_, n) => i.playerName(+n))}`;
+      g.font = "600 26px system-ui, sans-serif";
+      const tw = g.measureText(label).width + 24, cx = tipFor.x + tipFor.w / 2;
+      const bx = Math.min(HUD_W - 16 - tw, Math.max(16, cx - tw / 2)), by = MARK_Y - 40;
+      g.fillStyle = "#2f4a7a"; g.beginPath(); g.roundRect(bx, by, tw, 36, 8); g.fill();
+      g.fillStyle = "#fff"; g.fillText(label, bx + 12, by + 26);
+    }
     main.tex.needsUpdate = true;
   }
 
@@ -574,6 +622,7 @@ export function setupXR(ctx) {
 
   function update(frame) {
     if (!session || !frame) return;
+    frameCount++;
     if (!placed && hitSource) {
       const hits = frame.getHitTestResults(hitSource);
       const ref = renderer.xr.getReferenceSpace();
@@ -660,8 +709,13 @@ export function setupXR(ctx) {
     const hoverMoved = hover === "hud:track" && hx != null && (hoverX == null || Math.abs(hx - hoverX) > 4);
     if (hover !== hoverKey || hoverMoved || scrubLoop != null || now - hudAt > 250) {
       const listHoverChanged = (hover?.startsWith("list:") || hoverKey?.startsWith("list:")) && hover !== hoverKey;
+      const i = info();
+      // skip the redraw (and the texture upload) when nothing on the panel changed
+      const sig = [hover, hoverX, scrubLoop, i.clock, i.paused, i.speed, i.map, Math.round(i.loop / 20), i.duration, i.markers.length,
+                   roomScale, tilt, list.mesh.visible, i.perf?.fps, ...i.players.map((p) => p.units + "/" + p.structs)].join("|");
       hoverKey = hover; if (hx != null) hoverX = hx;
-      drawHud(); if (listHoverChanged || now - hudAt > 1000) drawList();
+      if (sig !== hudSig) { hudSig = sig; drawHud(); }
+      if (listHoverChanged || now - hudAt > 1000) drawList();
       hudAt = now;
     }
   }

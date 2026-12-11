@@ -3,7 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { setupXR } from "./xr.js";
 import { setupCommands } from "./command.js";
 import { setupScreen } from "./screen.js";
-import { buildModel, makeMaterial, modelScale, watchModels, TEAM_MAT } from "./modelkit.js";
+import { buildModel, mergeModel, makeBoardMaterial, modelScale, watchModels } from "./modelkit.js";
+import { setupEffects } from "./effects.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
   const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
@@ -27,7 +28,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // soft PCF costs a lot more per pixel, which matters on the Quest
+const PERF = params.has("perf");
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -81,10 +83,18 @@ let meta = null;
 let lastLoop = 0;
 let replayList = [];
 let eco = null;
-const units = new Map(); // id -> {from:[x,y,z,f], to:[...], row}
+const units = new Map(); // id -> { pos: [x, y, Y, r, cat] } as last drawn (picking, tooltips)
 let current = []; // rows of the latest frame
-let frameAt = performance.now();
-let frameDur = 125;
+let markers = [];  // timeline markers from the bridge: { loop, kind: "fight"|"expand", label, player, value }
+
+// Smooth motion: frames arrive ~8x a second, unevenly. Keep the last few and draw a moment in the past
+// (about 1.5 frame intervals), blending between the two frames either side of it. The pause costs
+// ~0.2 s of lag but never stalls or jerks when a frame shows up late.
+const snaps = [];          // { loop, at, rows, pos: Map id -> [x, y, z, facing] }
+let dispLoop = 0;          // the game loop being drawn
+let loopRate = 0;          // game loops per ms, measured
+let interval = 125;        // ms between frames, measured
+let renderDt = 16, renderAt = performance.now();
 
 const decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hgt = (v) => -16 + (32 * v) / 255;
@@ -234,22 +244,30 @@ let modelTypes = {};              // SC2 unit type name -> model name
 const modelLayers = new Map();    // model name -> { model, meshes: [{ mesh, team }] }
 function rebuildModels({ index, specs, errors }) {
   for (const { meshes } of modelLayers.values())
-    for (const { mesh } of meshes) { world.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+    for (const { mesh } of meshes) { world.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); }
   modelLayers.clear();
   modelTypes = index?.types || {};
   for (const [name, spec] of Object.entries(specs)) {
     let model;
     try { model = buildModel(spec); } catch (e) { errors.push(e.message); continue; }
-    const meshes = model.groups.map(({ mat, geometry }) => {
-      const mesh = new THREE.InstancedMesh(geometry, makeMaterial(mat), MODEL_CAP);
+    let far;
+    try { far = buildModel(spec, { lod: 1 }); } catch { far = model; }
+    // two meshes per model: full detail for units you're close to, a cheap one for the rest
+    const meshes = [model, far].map((m) => {
+      const geometry = mergeModel(m);
+      geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array(MODEL_CAP * 4), 4).setUsage(THREE.DynamicDrawUsage));
+      const mesh = new THREE.InstancedMesh(geometry, makeBoardMaterial(), MODEL_CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.setColorAt(0, white);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      mesh.count = 0;
+      mesh.count = 0; mesh.visible = false;
       world.add(mesh);
-      return { mesh, team: mat === TEAM_MAT };
+      return { mesh, tint: geometry.attributes.aTint };
     });
-    modelLayers.set(name, { model, meshes });
+    if (far !== model) far.groups.forEach((g) => g.geometry.dispose());
+    model.groups.forEach((g) => g.geometry.dispose());
+    modelLayers.set(name, { model, meshes, hi: meshes[0], lo: meshes[1] });
   }
   const el = document.getElementById("modelerr");
   if (el) el.textContent = errors.length ? "Model errors: " + errors.join(" · ") : "";
@@ -272,30 +290,70 @@ const GAS_BUILDING = /^(Refinery|Assimilator|Extractor)/;
 const white = new THREE.Color(0xffffff), dark = new THREE.Color(0x0b0d12);
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
+// pick the pair of frames either side of dispLoop
+function framePair() {
+  const n = snaps.length;
+  if (!n) return null;
+  let i = n - 1;
+  while (i > 0 && snaps[i - 1].loop > dispLoop) i--;
+  const b = snaps[i], a = snaps[Math.max(0, i - 1)];
+  const t = b.loop > a.loop ? Math.min(1, Math.max(0, (dispLoop - a.loop) / (b.loop - a.loop))) : 1;
+  return { a, b, t };
+}
+function advanceClock(now) {
+  if (!snaps.length) return;
+  const latest = snaps[snaps.length - 1];
+  const target = latest.loop + loopRate * (now - latest.at - interval * 1.5);
+  dispLoop += loopRate * renderDt;
+  dispLoop += (target - dispLoop) * 0.08;
+  dispLoop = Math.min(latest.loop, Math.max(snaps[0].loop, dispLoop));
+  // events are queued on the frame they arrived with; play them when the drawn clock reaches it
+  while (pending.length && pending[0].loop <= dispLoop) playEvents(pending.shift());
+}
+
+const hiPos = new THREE.Vector3(), camLocal = new THREE.Vector3();
+const flashes = new Map(); // id -> time the hit flash ends
+const LOD_NEAR = 0.012;    // unit radius / distance above which the full-detail model is used
+
 function render() {
-  const t = Math.min(1, (performance.now() - frameAt) / frameDur);
+  const now = performance.now();
+  renderDt = Math.min(100, now - renderAt); renderAt = now;
+  advanceClock(now);
   for (const k in layers) layers[k].count = 0;
   for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) mesh.count = 0;
+  const pair = framePair();
+  // camera position in SC2 world-group coords, and how big one world unit is in metres (LOD test)
+  world.updateWorldMatrix(true, false);
+  camera.getWorldPosition(camLocal);
+  world.worldToLocal(camLocal);
+  const rows = pair ? pair.b.rows : [];
+  const t = pair ? pair.t : 1;
 
   // geysers with a refinery built on them are hidden so the vent doesn't poke through the model
   const covered = new Set();
-  for (const row of current)
+  for (const row of rows)
     if (row[2] >= 1 && row[2] <= 15 && GAS_BUILDING.test(types[row[1]]?.[0] || "")) covered.add(Math.round(row[3]) + "," + Math.round(row[4]));
-  for (const row of current) {
-    const u = units.get(row[0]);
-    if (!u) continue;
+  for (const row of rows) {
+    const id = row[0];
     if (covered.size && covered.has(Math.round(row[3]) + "," + Math.round(row[4])) && category(row) === "geyser") continue;
-    const [fx, fy, fz, ff] = u.from, [tx, ty, tz, tf] = u.to;
-    const x = fx + (tx - fx) * t, y = fy + (ty - fy) * t;
-    let z = fz + (tz - fz) * t;
-    const facing = lerpAngle(ff, tf, t);
+    const pb = pair.b.pos.get(id), pa = pair.a.pos.get(id) || pb;
+    const [fx, fy, fz, ff] = pa, [tx, ty, tz, tf] = pb;
+    const jump = Math.abs(tx - fx) + Math.abs(ty - fy) > 12; // warp-in, unload, blink across the map
+    const k = jump ? 1 : t;
+    const x = fx + (tx - fx) * k, y = fy + (ty - fy) * k;
+    let z = fz + (tz - fz) * k;
+    const facing = lerpAngle(ff, tf, k);
     const [, type, owner, , , , , r0, hp, flags] = row;
     const r = Math.max(0.3, r0);
     const cat = category(row);
     if (cat === "air") z = Math.max(z, groundAt(x, y) + 3);
     const Y = toY(z);
+    let u = units.get(id);
+    if (!u) units.set(id, (u = {}));
     u.pos = [x, y, Y, r, cat];
-    if (selected.has(row[0])) {
+    const flash = flashes.has(id) ? Math.max(0, (flashes.get(id) - now) / 140) : 0;
+    if (flash <= 0 && flashes.has(id)) flashes.delete(id);
+    if (selected.has(id)) {
       tmp.position.set(x, (cat === "air" ? toY(groundAt(x, y)) : Y) + 0.08, -y);
       tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(r * 1.35 + 0.15); tmp.updateMatrix();
       const S = layers.sel;
@@ -316,7 +374,7 @@ function render() {
     const mf = (cat === "struct" || cat === "air" || cat === "ground") ? modelFor(type) : null;
     const ml = mf?.ml;
     if (ml) {
-      // instanced building model: team parts take the player colour, the rest a neutral tint
+      // team parts take the player colour (instanceColor), the rest a neutral tint (aTint)
       tint.setHex(0xffffff);
       if (flags & FLAG.BUILDING) tint.setHex(0xe8f4ff);
       if (flags & FLAG.CLOAKED) tint.lerp(dark, 0.5);
@@ -328,12 +386,18 @@ function render() {
       tmp.rotation.set(0, ml.model.kind === "unit" ? facing + Math.PI / 2 : 0, 0);
       tmp.scale.set(s, sy, s);
       tmp.updateMatrix();
-      for (const { mesh, team } of ml.meshes) {
-        if (mesh.count >= MODEL_CAP) continue;
-        mesh.setMatrixAt(mesh.count, tmp.matrix); mesh.setColorAt(mesh.count, team ? color : tint); mesh.count++;
+      // near or far version, by how big the unit looks from the camera
+      const d = Math.hypot(camLocal.x - x, camLocal.y - Y, camLocal.z + y) || 1e-6;
+      const L = (r * Math.max(1, ml.model.footprint / 3)) / d > LOD_NEAR ? ml.hi : ml.lo;
+      const mesh = L.mesh;
+      if (mesh.count < MODEL_CAP) {
+        mesh.setMatrixAt(mesh.count, tmp.matrix); mesh.setColorAt(mesh.count, color);
+        L.tint.setXYZW(mesh.count, tint.r, tint.g, tint.b, flash);
+        mesh.count++;
       }
       top = ml.model.height * tmp.scale.y;
     } else {
+    if (flash > 0) color.lerp(white, flash * 0.7);
     switch (cat) {
       case "ground": tmp.scale.set(r, r * 1.5 + 0.2, r); top = r * 1.5 + 0.2; if (flags & FLAG.BURROWED) tmp.scale.y *= 0.2; break;
       case "struct": tmp.scale.set(r * 1.6, r * 0.7 + 0.5, r * 1.6); tmp.rotation.y = 0; top = r * 0.7 + 0.5; break;
@@ -352,8 +416,9 @@ function render() {
       if (cat === "air") tmp.position.y -= r * 0.55;
       tmp.updateMatrix();
       const N = layers.nose;
-      N.setMatrixAt(N.count, tmp.matrix); N.setColorAt(N.count, color.clone().lerp(white, 0.3)); N.count++;
+      N.setMatrixAt(N.count, tmp.matrix); N.setColorAt(N.count, noseColor.copy(color).lerp(white, 0.3)); N.count++;
     }
+    u.top = top;
     if (owner >= 1 && owner <= 8 && hp < 0.995) { // health bar
       const bw = Math.max(1, r * 2) * hp;
       tmp.position.set(x - (Math.max(1, r * 2) - bw) / 2, Y + top + (cat === "air" ? 0.6 : 0.5), -y);
@@ -364,13 +429,93 @@ function render() {
     }
   }
   for (const k in layers) {
-    layers[k].instanceMatrix.needsUpdate = true;
-    if (layers[k].instanceColor) layers[k].instanceColor.needsUpdate = true;
+    const L = layers[k];
+    L.visible = L.count > 0;
+    if (!L.count) continue;
+    L.instanceMatrix.needsUpdate = true;
+    if (L.instanceColor) L.instanceColor.needsUpdate = true;
   }
-  for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) {
+  // empty meshes are hidden so they cost nothing (not even a skipped draw in each pass and eye)
+  for (const { meshes } of modelLayers.values()) for (const { mesh, tint: tA } of meshes) {
+    mesh.visible = mesh.count > 0;
+    if (!mesh.count) continue;
     mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+    tA.needsUpdate = true;
   }
+}
+const noseColor = new THREE.Color();
+
+// ---------------------------------------------------------------- combat effects
+const fx = setupEffects(world);
+const pending = []; // per-frame events waiting for the drawn clock: { loop, fires, hits, deaths }
+const fxColor = new THREE.Color(), fxA = new THREE.Vector3(), fxB = new THREE.Vector3();
+const TRACER = { 1: 0xff8a6a, 2: 0x8ec5ff, 3: 0x8cffb0, 4: 0xffe08a };
+// a point on a unit (as last drawn) in world-group coords: chest height
+function unitPoint(id, out, h = 0.5) {
+  const u = units.get(id);
+  if (!u?.pos) return null;
+  const [x, y, Y, r] = u.pos;
+  return out.set(x, Y + Math.min(u.top ?? r, r * 2) * h, -y);
+}
+function playEvents(ev) {
+  const now = performance.now();
+  const hit = new Set();
+  for (const [from, to, owner] of ev.fires) {
+    if (!unitPoint(from, fxA) || !unitPoint(to, fxB)) continue;
+    fxColor.setHex(TRACER[owner] ?? 0xffffff);
+    if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45);  // melee
+    else fx.tracer(fxA, fxB, fxColor);
+    hit.add(to);
+  }
+  for (const [id, by] of ev.hits) {
+    flashes.set(id, now + 140);
+    if (hit.has(id) || !by) continue;
+    // nobody reported shooting it (enemy units don't report targets): streak from the likely attacker
+    const o = ev.owner.get(by) ?? 0;
+    if (!unitPoint(by, fxA) || !unitPoint(id, fxB)) continue;
+    fxColor.setHex(TRACER[o] ?? 0xffffff);
+    if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45); else fx.tracer(fxA, fxB, fxColor);
+  }
+  for (const d of ev.deaths) {
+    fxColor.setHex(PLAYER_COLORS[d.owner] ?? 0xcccccc);
+    fxA.set(d.x, d.Y + d.r * 0.5, -d.y);
+    fx.death(fxA, d.r, fxColor, d.air, toY(groundAt(d.x, d.y)));
+  }
+}
+// what happened between the previous frame and this one
+function frameEvents(prev, msg) {
+  const fires = [], hits = [], deaths = [], owner = new Map();
+  const prevRows = new Map(prev.rows.map((r) => [r[0], r]));
+  const armed = [];
+  for (const row of msg.units) {
+    const [id, type, own, x, y, , , r, hp, flags, target = 0, cd = 0] = row;
+    owner.set(id, own);
+    const p = prevRows.get(id);
+    if (!p) continue;
+    if (target && cd > (p[11] ?? 0) + 0.01) fires.push([id, target, own]);  // weapon cooldown restarted: it fired
+    if (own >= 1 && own <= 8 && hp < p[8] - 0.004) hits.push([id, 0, x, y, own]);
+    if (own >= 1 && own <= 8 && !types[type]?.[1] && !(flags & FLAG.SNAPSHOT) && !/^(SCV|Probe|Drone|MULE|Larva|Overlord|Observer)/.test(types[type]?.[0] || ""))
+      armed.push([id, own, x, y, r]);
+  }
+  // guess an attacker for damage nobody claimed: the nearest armed enemy within 9 cells
+  for (const h of hits) {
+    let best = 0, bd = 81;
+    for (const [aid, ao, ax, ay] of armed) {
+      if (ao === h[4]) continue;
+      const d = (ax - h[2]) ** 2 + (ay - h[3]) ** 2;
+      if (d < bd) { bd = d; best = aid; }
+    }
+    h[1] = best;
+  }
+  const dead = new Set(msg.dead || []);
+  for (const id of dead) {
+    const p = prevRows.get(id), u = units.get(id);
+    if (!p || p[2] < 1 || p[2] > 8) continue;
+    const [x, y, Y, r, cat] = u?.pos || [p[3], p[4], toY(p[5]), p[7], "ground"];
+    deaths.push({ owner: p[2], x, y, Y, r, air: cat === "air" });
+  }
+  return { loop: msg.loop, fires, hits: hits.map((h) => [h[0], h[1]]), deaths, owner };
 }
 
 // ---------------------------------------------------------------- HUD
@@ -413,6 +558,7 @@ function connect() {
         document.querySelectorAll("#controls [data-speed], #pause").forEach((b) => (b.hidden = !!msg.realtime));
         $("timeline").hidden = msg.source !== "replay";
         $("timeline").max = msg.duration || 1;
+        drawMarks();
         $("replays").hidden = msg.source !== "replay";
         if (msg.replay) { const o = [...$("replays").options].find((o) => o.value.endsWith(msg.replay)); if (o) $("replays").value = o.value; }
         break;
@@ -429,7 +575,8 @@ function connect() {
       case "result": $("eco").textContent = "Game over: " + Object.entries(msg.results).map(([k, v]) => `P${k} ${v}`).join(", "); break;
       case "types": types = msg.types; break;
       case "map": buildTerrain(msg); break;
-      case "reset": units.clear(); current = []; break;
+      case "reset": units.clear(); current = []; snaps.length = 0; pending.length = 0; fx.clear(); break;
+      case "markers": markers = msg.markers || []; drawMarks(); break;
       case "state":
         paused = msg.paused; speed = msg.speed;
         $("pause").textContent = msg.paused ? "Play" : "Pause";
@@ -437,19 +584,25 @@ function connect() {
         break;
       case "frame": {
         const now = performance.now();
-        frameDur = Math.max(30, Math.min(500, now - frameAt || msg.dt * 1000));
-        frameAt = now;
-        const seen = new Set();
-        for (const row of msg.units) {
-          const id = row[0]; seen.add(id);
-          const to = [row[3], row[4], row[5], row[6]];
-          const u = units.get(id);
-          if (u) {
-            const jump = Math.hypot(to[0] - u.to[0], to[1] - u.to[1]) > 12; // e.g. warp / unload
-            u.from = jump ? to : u.to; u.to = to;
-          } else units.set(id, { from: to, to });
+        const pos = new Map();
+        for (const row of msg.units) pos.set(row[0], [row[3], row[4], row[5], row[6]]);
+        const last = snaps[snaps.length - 1];
+        const dl = last ? msg.loop - last.loop : 0;
+        if (last && (dl < 0 || dl > LOOPS_PER_SEC * 30)) { snaps.length = 0; pending.length = 0; fx.clear(); }  // seek / restart
+        const prev = snaps[snaps.length - 1];
+        if (prev) {
+          const dt = now - prev.at;
+          if (dt > 5 && dt < interval * 4 && dl > 0) {     // a long gap (paused, loading) isn't a rate sample
+            interval += (Math.min(500, dt) - interval) * 0.2;
+            const r = dl / dt;
+            loopRate = loopRate ? loopRate + (r - loopRate) * 0.3 : r;
+          } else if (dl > 0 && !loopRate) loopRate = dl / Math.max(30, dt);
+          if (dl > 0) pending.push(frameEvents(prev, msg));
         }
-        for (const id of units.keys()) if (!seen.has(id)) units.delete(id);
+        snaps.push({ loop: msg.loop, at: now, rows: msg.units, pos });
+        while (snaps.length > 6) snaps.shift();
+        if (snaps.length === 1) dispLoop = msg.loop;
+        for (const id of units.keys()) if (!pos.has(id)) units.delete(id);
         current = msg.units;
         eco = msg.eco || null;
         lastLoop = msg.loop;
@@ -462,6 +615,20 @@ function connect() {
   };
 }
 const send = (o) => ws?.readyState === 1 && ws.send(JSON.stringify(o));
+const fmtLoop = (loop) => { const s = Math.floor(loop / LOOPS_PER_SEC); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function drawMarks() {
+  const el = $("marks");
+  if (!el) return;
+  const dur = meta?.duration || 0;
+  el.hidden = meta?.source !== "replay" || !markers.length || !dur;
+  el.innerHTML = markers.map((m, i) => {
+    const sw = m.kind === "expand" ? "#" + (PLAYER_COLORS[m.player] ?? 0xcccccc).toString(16).padStart(6, "0") : "";
+    const size = m.kind === "fight" ? Math.round(6 + Math.min(5, Math.sqrt(m.value) / 20)) : 6;
+    const label = m.label.replace(/P(\d)/g, (_, n) => meta?.players?.find((p) => p.id === +n)?.name || "P" + n);
+    return `<button class="mk ${m.kind}" data-i="${i}" style="left:${(100 * m.loop / dur).toFixed(2)}%;--s:${size}px;${sw ? `--c:${sw}` : ""}" title="${fmtLoop(m.loop)} · ${esc(label)}"></button>`;
+  }).join("");
+}
+$("marks")?.addEventListener("click", (e) => { const m = markers[+e.target.dataset.i]; if (m) send({ cmd: "seek", loop: m.loop }); });
 $("pause").onclick = () => send({ cmd: "pause" });
 $("restart").onclick = () => send({ cmd: "restart" });
 let scrubbing = false;
@@ -507,7 +674,8 @@ function hudInfo() {
   return {
     map: meta?.map, paused, speed, clock: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
     loop: lastLoop, duration: meta?.duration || 0, source: meta?.source, realtime: !!meta?.realtime,
-    replays: replayList, currentReplay: meta?.replay || null,
+    replays: replayList, currentReplay: meta?.replay || null, markers, perf: PERF ? perfStats : null,
+    playerName: (id) => meta?.players?.find((p) => p.id === id)?.name || "P" + id,
     players: (meta?.players || []).map((p) => ({ ...p, ...(counts[p.id] || { units: 0, structs: 0 }),
       color: "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0") })),
   };
@@ -520,6 +688,27 @@ renderer.setAnimationLoop((t, frame) => {
   screen.update();
   updateSun();
   render();
+  fx.update(performance.now());
+  // shadows: in the headset, refresh the shadow map every other frame (it's a whole extra pass)
+  if (xr.presenting) { renderer.shadowMap.autoUpdate = false; if ((frameNo & 1) === 0) renderer.shadowMap.needsUpdate = true; }
+  else renderer.shadowMap.autoUpdate = true;
+  frameNo++;
   renderer.render(scene, camera);
+  if (PERF) trackPerf();
 });
-window.__sc2 = { units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+let frameNo = 0;
+const perfStats = { fps: 0, calls: 0, tris: 0, ms: 0 };
+let perfFrames = 0, perfAt = performance.now(), perfWorst = 0, perfPrev = performance.now();
+function trackPerf() {
+  const now = performance.now();
+  perfWorst = Math.max(perfWorst, now - perfPrev); perfPrev = now;
+  perfFrames++;
+  if (now - perfAt < 1000) return;
+  perfStats.fps = Math.round(perfFrames * 1000 / (now - perfAt));
+  perfStats.ms = Math.round(perfWorst);
+  perfStats.calls = renderer.info.render.calls; perfStats.tris = renderer.info.render.triangles;
+  perfFrames = 0; perfAt = now; perfWorst = 0;
+  const el = $("perf");
+  if (el) { el.hidden = false; el.textContent = `${perfStats.fps} fps · worst ${perfStats.ms} ms · ${perfStats.calls} draws · ${(perfStats.tris / 1000).toFixed(0)}k tris`; }
+}
+window.__sc2 = { fx, snaps, get dispLoop() { return dispLoop; }, get markers() { return markers; }, perfStats, renderer, scene, units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
