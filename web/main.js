@@ -331,6 +331,7 @@ function render() {
   camera.getWorldPosition(camLocal);
   world.worldToLocal(camLocal);
   const rows = pair ? pair.b.rows : [];
+  updateCamOutline(pair);
   const t = pair ? pair.t : 1;
 
   // geysers with a refinery built on them are hidden so the vent doesn't poke through the model
@@ -450,6 +451,66 @@ function render() {
   }
 }
 const noseColor = new THREE.Color();
+
+// ---------------------------------------------------------------- the observed player's in-game camera
+// SC2 reports where the camera looks (a ground point), not its footprint, so this is the default
+// view's footprint around it: a trapezoid, wider at the far (top) edge. Approximate.
+const CAM_SHAPE = [[-12, -9], [12, -9], [16.5, 13], [-16.5, 13]];
+const camMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, depthWrite: false, side: THREE.DoubleSide });
+const camGeo = new THREE.BufferGeometry();
+const CAM_STEPS = 18, CAM_PTS = CAM_STEPS * 4;
+camGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(CAM_PTS * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+{ const idx = []; for (let i = 0; i < CAM_PTS; i++) { const a = i * 2, b = ((i + 1) % CAM_PTS) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); } camGeo.setIndex(idx); }
+const camOutline = new THREE.Mesh(camGeo, camMat);
+camOutline.frustumCulled = false; camOutline.visible = false; camOutline.renderOrder = 2;
+world.add(camOutline);
+let showCam = params.get("cam") !== "0";
+const camAt = [NaN, NaN];
+function updateCamOutline(pair) {
+  const a = pair?.a.cam, b = pair?.b.cam;
+  camOutline.visible = showCam && !!b && !!map;
+  if (!camOutline.visible) return;
+  const t = pair.t, cx = a ? a[0] + (b[0] - a[0]) * t : b[0], cy = a ? a[1] + (b[1] - a[1]) * t : b[1];
+  if (Math.abs(cx - camAt[0]) < 0.01 && Math.abs(cy - camAt[1]) < 0.01) return;
+  camAt[0] = cx; camAt[1] = cy;
+  const pts = [];
+  for (let e = 0; e < 4; e++) {
+    const [x0, y0] = CAM_SHAPE[e], [x1, y1] = CAM_SHAPE[(e + 1) % 4];
+    for (let k = 0; k < CAM_STEPS; k++) { const f = k / CAM_STEPS; pts.push([cx + x0 + (x1 - x0) * f, cy + y0 + (y1 - y0) * f]); }
+  }
+  const pos = camGeo.attributes.position, W = 0.13;
+  pts.forEach(([x, y], i) => {
+    const [px, py] = pts[(i + CAM_PTS - 1) % CAM_PTS], [nx, ny] = pts[(i + 1) % CAM_PTS];
+    let dx = nx - px, dy = ny - py; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const Y = toY(groundAt(x, y)) + 0.35;
+    pos.setXYZ(i * 2, x - dy * W, Y, -(y + dx * W));
+    pos.setXYZ(i * 2 + 1, x + dy * W, Y, -(y - dx * W));
+  });
+  pos.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- unit details (info card)
+const details = new Map(); // id -> { hp:[cur,max], shield, energy, orders:[{name,progress}], build, workers, cargo, resources, at }
+let inspectAt = 0;
+function inspect(ids) {
+  const now = performance.now();
+  if (now - inspectAt < 1000 || !ids.length) return;
+  inspectAt = now;
+  send({ cmd: "inspect", ids });
+}
+const prettyName = (n) => (n || "Unknown").replace(/(Sieged|Burrowed|Flying|Lowered|Uprooted|AP|AG|MP)$/, (m) => " (" + m.toLowerCase() + ")")
+  .replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2");
+function unitInfo(id) {
+  const row = (snaps[snaps.length - 1]?.rows || current).find((r) => r[0] === id);
+  if (!row) return null;
+  const [, type, owner, , , , , , hp, flags] = row;
+  const t = types[type] || ["Unknown", 0];
+  const p = meta?.players?.find((q) => q.id === owner);
+  const d = details.get(id);
+  return { id, name: prettyName(t[0]), structure: !!t[1], owner, ownerName: p ? p.name : owner === 16 ? "Neutral" : "",
+           color: "#" + (PLAYER_COLORS[owner] ?? 0x9aa3b2).toString(16).padStart(6, "0"), hp, flags,
+           detail: d && performance.now() - d.at < 4000 ? d : null };
+}
 
 // ---------------------------------------------------------------- combat effects
 const fx = setupEffects(world);
@@ -580,7 +641,7 @@ function connect() {
       case "result": $("eco").textContent = "Game over: " + Object.entries(msg.results).map(([k, v]) => `P${k} ${v}`).join(", "); break;
       case "types": types = msg.types; break;
       case "map": buildTerrain(msg); break;
-      case "reset": units.clear(); current = []; snaps.length = 0; pending.length = 0; fx.clear(); break;
+      case "reset": units.clear(); current = []; snaps.length = 0; pending.length = 0; fx.clear(); details.clear(); break;
       case "markers": markers = msg.markers || []; drawMarks(); break;
       case "state":
         paused = msg.paused; speed = msg.speed;
@@ -604,7 +665,8 @@ function connect() {
           } else if (dl > 0 && !loopRate) loopRate = dl / Math.max(30, dt);
           if (dl > 0) pending.push(frameEvents(prev, msg));
         }
-        snaps.push({ loop: msg.loop, at: now, rows: msg.units, pos });
+        snaps.push({ loop: msg.loop, at: now, rows: msg.units, pos, cam: msg.cam || null });
+        if (msg.detail) for (const [id, d] of Object.entries(msg.detail)) details.set(+id, { ...d, at: now });
         while (snaps.length > 6) snaps.shift();
         if (snaps.length === 1) dispLoop = msg.loop;
         for (const id of units.keys()) if (!pos.has(id)) units.delete(id);
@@ -644,7 +706,7 @@ document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send
 connect();
 
 const cmd = setupCommands({
-  renderer, camera, world, controls, selected, units, send, scene,
+  renderer, camera, world, controls, selected, units, send, scene, inspect: (ids) => inspect(ids), unitInfo: (id) => unitInfo(id),
   meta: () => meta, types: () => types, current: () => current, terrain: () => terrainMesh,
 });
 const screen = setupScreen({ scene, renderer, send });
@@ -661,6 +723,10 @@ const xr = setupXR({
   seekTo: (loop) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(loop)) }); },
   loadReplay: (path) => send({ cmd: "load", path }),
   togglePause: () => send({ cmd: "pause" }),
+  inspect, unitInfo,
+  unitPos: (id) => { const u = units.get(id); return u?.pos ? Object.assign([...u.pos], { top: u.top }) : null; },
+  toggleCam: () => { showCam = !showCam; camAt[0] = NaN; return showCam; },
+  get camShown() { return showCam; },
   onXR: (on) => {
     screen.onXR(on);
     // in XR, three.js passes camera.near/far to the headset as depthNear/depthFar (metres): 5 mm lets you lean right in

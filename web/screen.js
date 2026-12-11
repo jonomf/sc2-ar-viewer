@@ -83,6 +83,14 @@ export function setupScreen(ctx) {
     onOpen: () => send({ kind: "viewer-hello" }),         // ask any running capture page for a stream
     onXR: (on) => { refresh(); if (on) placedOnce = false; },
     resize: (factor) => { width = Math.min(5, Math.max(0.3, width * factor)); applySize(); },
+    // restore a saved layout: put the panel here (world matrix, no scale) at this width
+    placeAt: (matrix, w) => {
+      matrix.decompose(panel.position, panel.quaternion, new THREE.Vector3());
+      if (w) { width = Math.min(5, Math.max(0.3, w)); applySize(); }
+      placedOnce = true;
+    },
+    get width() { return width; },
+    get placed() { return placedOnce; },
     faceViewer: () => {
       const cam = renderer.xr.getCamera();
       camPos.setFromMatrixPosition(cam.matrixWorld);

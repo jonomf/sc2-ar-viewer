@@ -17,14 +17,19 @@
 //       scale yourself. Your feet stay on the terrain.
 //   - Info panel: play/pause, drag the timeline to seek (replays), "Replays…" opens a paged list (tap one to load),
 //     Room scale and Tilt buttons
+//   - Info card: point at a unit to see its name, owner, health/shields/energy and orders above it.
+//     In replays, trigger / pinch on a unit pins its card (it follows the unit); again to unpin.
+//   - Layout memory: the board (as a persistent anchor), its size, tilt, the info panel and the PC screen
+//     come back where you left them next time. Left stick click places the board somewhere new.
 //   - Left X: pause or play · left Y: cycle speed · left stick ←/→: seek 30 s · left stick click: place again
 import * as THREE from "three";
+import { describe } from "./infocard.js";
 
 const TABLE_WIDTH = 0.9; // metres across the playable area when first placed
 const ROOM_WIDTH = 14;   // metres across the playable area in room scale
 
 export function setupXR(ctx) {
-  const { renderer, scene, board, cmd, screen } = ctx;
+  const { renderer, scene, board, cmd, screen, world } = ctx;
   const raycaster = new THREE.Raycaster();
   const rotM = new THREE.Matrix4();
   function rayFrom(h) {
@@ -108,7 +113,7 @@ export function setupXR(ctx) {
   async function start() {
     session = await navigator.xr.requestSession(mode, {
       requiredFeatures: ["local-floor"],
-      optionalFeatures: ["hit-test", "hand-tracking", "bounded-floor", "layers"],
+      optionalFeatures: ["hit-test", "hand-tracking", "bounded-floor", "layers", "anchors"],
     });
     await renderer.xr.setSession(session);
     renderer.xr.setFoveation?.(1);
@@ -118,7 +123,7 @@ export function setupXR(ctx) {
     board.scale.setScalar(TABLE_WIDTH / Math.max(1, ctx.mapSize()));
     board.quaternion.identity();
     board.position.set(0, 0.8, -0.7);
-    placed = false; roomScale = false; hudMoved = false;
+    placed = false; roomScale = false; hudMoved = false; layoutRestored = false; restoring = null; pinned = null;
     hud.visible = true;
     hudNeedsPlacing = true;
     try {
@@ -127,6 +132,7 @@ export function setupXR(ctx) {
     } catch { hitSource = null; }
     session.addEventListener("end", onEnd);
     ctx.onXR?.(true);
+    restoreLayout();
   }
 
   function onEnd() {
@@ -170,6 +176,7 @@ export function setupXR(ctx) {
     h.panel = null;
     scene.attach(obj);
     obj.lookAt(camPos());          // face you, wherever you left it
+    markLayout();
     return true;
   }
   function pressElement(h, ui) {
@@ -236,7 +243,17 @@ export function setupXR(ctx) {
       }
       placed = true;
       reticle.visible = false;
+      restoring = null;
+      const l = readLayout();      // panels and size from last time, around the newly placed board
+      if (l && !layoutRestored) { if (l.scale) board.scale.setScalar(l.scale); hudMoved = false; applyLayout(l, null); layoutRestored = true; }
+      markLayout();
       return;
+    }
+    // replays (nothing to command): the trigger on a unit pins its info card; on it again unpins
+    if (!cmd?.can() && !hands.some((o) => o !== h && (o.teleArm || o.grabbing))) {
+      const u = cmd?.pickRay(rayFrom(h)).unit;
+      if (u) { pinned = pinned === u[0] ? null : u[0]; cardSig = ""; buzz(h, 0.3, 20); return; }
+      if (pinned != null && !roomScale) { pinned = null; }
     }
     if (roomScale) {
       // a second trigger / pinch while the other hand is aiming or grabbing = two-hand world grab
@@ -347,6 +364,7 @@ export function setupXR(ctx) {
     }
     if (!useTilt()) levelBoard();
     if (roomScale) snapFeet();
+    markLayout();
   }
 
   const pa = new THREE.Vector3(), pb = new THREE.Vector3();
@@ -397,6 +415,7 @@ export function setupXR(ctx) {
     for (const h of hands) if (h.grabbing && !two && board.parent === h.c) { stopSingle(h); startSingle(h); }
     if (!tilt) levelBoard();
     drawHud();
+    markLayout();
   }
 
   // ------------------------------------------------------------ info panel (lives in the room, not on the board)
@@ -606,6 +625,154 @@ export function setupXR(ctx) {
     list.tex.needsUpdate = true;
   }
 
+  // ------------------------------------------------------------ unit info card (point at a unit; trigger pins it)
+  const CARD_W = 560, CARD_M = 0.11;                      // canvas px, metres wide at 0.6 m away
+  const cardCanvas = document.createElement("canvas");
+  cardCanvas.width = CARD_W; cardCanvas.height = 300;
+  const cardG = cardCanvas.getContext("2d");
+  const cardTex = new THREE.CanvasTexture(cardCanvas);
+  cardTex.colorSpace = THREE.SRGBColorSpace;
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: cardTex, transparent: true, depthTest: false }));
+  card.renderOrder = 12; card.visible = false;
+  scene.add(card);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0),
+    new THREE.MeshBasicMaterial({ color: 0xd8dde6, transparent: true, opacity: 0.6, depthTest: false }));
+  stem.renderOrder = 11; stem.visible = false;
+  scene.add(stem);
+  let pinned = null, hoverUnit = null, cardId = null, cardSig = "", cardH = 1;
+  const unitTop = new THREE.Vector3(), cardTmp = new THREE.Vector3();
+
+  function drawCard(info) {
+    const c = describe(info);
+    const H = 92 + c.bars.length * 40 + c.lines.length * 36 + 14;
+    if (cardCanvas.height !== H) { cardCanvas.height = H; cardTex.dispose(); }   // new size: the GPU texture must be reallocated
+    const g = cardG;
+    g.clearRect(0, 0, CARD_W, H);
+    g.fillStyle = "rgba(12,15,22,0.92)"; g.beginPath(); g.roundRect(0, 0, CARD_W, H, 22); g.fill();
+    g.fillStyle = c.color; g.fillRect(0, 18, 8, 52);
+    g.fillStyle = "#eef2f8"; g.font = "600 38px system-ui, sans-serif";
+    let title = c.title; while (g.measureText(title).width > CARD_W - 60 && title.length > 4) title = title.slice(0, -2);
+    g.fillText(title, 28, 52);
+    g.font = "26px system-ui, sans-serif"; g.fillStyle = c.color;
+    g.fillText((c.sub || "") + (info.id === pinned ? "  · pinned" : ""), 28, 84);
+    let y = 104;
+    for (const b of c.bars) {
+      const f = Math.max(0, Math.min(1, b.frac ?? b.cur / b.max));
+      g.fillStyle = "#8b95a7"; g.font = "24px system-ui, sans-serif"; g.fillText(b.label, 28, y + 22);
+      g.fillStyle = "#252c3b"; g.beginPath(); g.roundRect(150, y + 6, 250, 18, 9); g.fill();
+      g.fillStyle = b.color; g.beginPath(); g.roundRect(150, y + 6, Math.max(10, 250 * f), 18, 9); g.fill();
+      g.fillStyle = "#d8dde6"; g.textAlign = "right";
+      g.fillText(b.frac != null ? Math.round(b.frac * 100) + "%" : `${b.cur}/${b.max}`, CARD_W - 24, y + 22); g.textAlign = "left";
+      y += 40;
+    }
+    g.font = "28px system-ui, sans-serif"; g.fillStyle = "#c9d1de";
+    for (const l of c.lines) {
+      let t = l; while (g.measureText(t).width > CARD_W - 56 && t.length > 4) t = t.slice(0, -2);
+      g.fillText(t === l ? t : t + "…", 28, y + 26); y += 36;
+    }
+    cardTex.needsUpdate = true;
+    cardH = H / CARD_W;
+  }
+
+  function updateCard(now) {
+    const id = pinned ?? hoverUnit;
+    const info = id != null ? ctx.unitInfo(id) : null;
+    if (!info || !placed) { card.visible = stem.visible = false; if (pinned != null && !info) pinned = null; cardId = null; return; }
+    ctx.inspect([id]);
+    const sig = JSON.stringify([info, pinned]);
+    if (sig !== cardSig || id !== cardId) { cardSig = sig; cardId = id; drawCard(info); }
+    // float above the unit, facing you, staying about the same apparent size
+    const u = ctx.unitPos(id);
+    if (!u) { card.visible = stem.visible = false; return; }
+    world.localToWorld(unitTop.set(u[0], u[2] + (u.top ?? u[3] * 1.5), -u[1]));
+    const cam = camPos(), dist = Math.max(0.15, cam.distanceTo(unitTop));
+    const w = CARD_M * Math.min(3, dist / 0.6) * (roomScale ? 1.4 : 1);
+    const lift = w * 0.35;
+    card.scale.set(w, w * cardH, 1);
+    card.position.copy(unitTop).add(cardTmp.set(0, lift + (w * cardH) / 2, 0));
+    card.lookAt(cam.x, card.position.y, cam.z);
+    stem.position.copy(unitTop);
+    stem.scale.set(w * 0.006, lift, w * 0.006);
+    card.visible = stem.visible = true;
+  }
+
+  // ------------------------------------------------------------ remembered layout
+  // Saved in localStorage (per browser, so per headset). The board's pose is kept as a persistent
+  // spatial anchor where the browser supports it (Quest Browser does), so next time the board comes back
+  // to the same spot in your room without placing it. The info panel and PC screen are stored relative
+  // to the board; tilt and the board's size too. Without anchors you place the board as usual and the
+  // panels come back around it.
+  const LAYOUT_KEY = "sc2viz.layout.v1";
+  let layoutDirty = 0, savingAnchor = false, restoring = null; // restoring: { anchor, saved } until it's located
+  const readLayout = () => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch { return null; } };
+  const writeLayout = (l) => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(l)); } catch {} };
+  const boardPose = () => {            // board world matrix without its scale
+    board.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion();
+    board.matrixWorld.decompose(p, q, new THREE.Vector3());
+    return new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1));
+  };
+  const relTo = (base, obj) => { obj.updateWorldMatrix(true, false); return base.clone().invert().multiply(obj.matrixWorld).toArray(); };
+  function markLayout() { if (!roomScale && placed) layoutDirty = performance.now(); }
+
+  async function saveLayout(frame) {
+    layoutDirty = 0;
+    const base = boardPose();
+    const prev = readLayout() || {};
+    const l = { v: 1, scale: board.scale.x, tilt, hud: relTo(base, hud), anchor: prev.anchor || null,
+                screen: screen?.placed ? { m: relTo(base, screen.panel), w: screen.width } : prev.screen || null, at: Date.now() };
+    writeLayout(l);
+    // new persistent anchor at the board, replacing the old one
+    if (!frame.createAnchor || savingAnchor) return;
+    savingAnchor = true;
+    try {
+      const p = new THREE.Vector3(), q = new THREE.Quaternion();
+      base.decompose(p, q, new THREE.Vector3());
+      const anchor = await frame.createAnchor(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }, { x: q.x, y: q.y, z: q.z, w: q.w }),
+                                              renderer.xr.getReferenceSpace());
+      if (anchor?.requestPersistentHandle) {
+        const uuid = await anchor.requestPersistentHandle();
+        if (l.anchor && l.anchor !== uuid) session?.deletePersistentAnchor?.(l.anchor).catch(() => {});
+        writeLayout({ ...readLayout(), anchor: uuid });
+      }
+    } catch (e) { console.warn("anchor save failed", e); }
+    savingAnchor = false;
+  }
+
+  async function restoreLayout() {
+    const l = readLayout();
+    if (!l) return;
+    if (l.tilt != null) tilt = !!l.tilt;
+    if (l.anchor && session?.restorePersistentAnchor) {
+      try { restoring = { anchor: await session.restorePersistentAnchor(l.anchor), l, since: performance.now() }; }
+      catch (e) { console.warn("anchor restore failed", e); restoring = null; }
+    }
+  }
+  // put the board (if a pose is given) and the panels back
+  function applyLayout(l, poseMatrix) {
+    if (poseMatrix) {
+      poseMatrix.decompose(board.position, board.quaternion, new THREE.Vector3());
+      board.scale.setScalar(l.scale || board.scale.x);
+      placed = true; reticle.visible = false;
+    }
+    const base = boardPose();
+    if (l.hud) { base.clone().multiply(new THREE.Matrix4().fromArray(l.hud)).decompose(hud.position, hud.quaternion, new THREE.Vector3()); hudMoved = true; hudNeedsPlacing = false; }
+    if (l.screen && screen?.placeAt) screen.placeAt(base.clone().multiply(new THREE.Matrix4().fromArray(l.screen.m)), l.screen.w);
+    drawHud();
+  }
+  function layoutFrame(frame) {
+    if (restoring) {
+      const pose = frame.getPose(restoring.anchor.anchorSpace, renderer.xr.getReferenceSpace());
+      if (pose) {
+        applyLayout(restoring.l, new THREE.Matrix4().fromArray(pose.transform.matrix));
+        restoring = null; layoutRestored = true;
+      } else if (performance.now() - restoring.since > 8000) restoring = null;   // not found here: place it by hand
+    }
+    if (layoutDirty && performance.now() - layoutDirty > 1200 && !hands.some((h) => h.grabbing || h.panel)) saveLayout(frame);
+  }
+  let layoutRestored = false;
+
   // ------------------------------------------------------------ per frame
   const prevButtons = new Map();
   function pressed(src, idx) {
@@ -623,6 +790,7 @@ export function setupXR(ctx) {
   function update(frame) {
     if (!session || !frame) return;
     frameCount++;
+    layoutFrame(frame);
     if (!placed && hitSource) {
       const hits = frame.getHitTestResults(hitSource);
       const ref = renderer.xr.getReferenceSpace();
@@ -645,7 +813,7 @@ export function setupXR(ctx) {
       // resizing the screen panel while holding it: stick up = bigger
       if (hands.some((h) => h.panel === screen?.panel && h.source === src)) {
         const ay = src.gamepad.axes?.[3] || 0;
-        if (Math.abs(ay) > 0.2) screen.resize(1 - ay * 0.02);
+        if (Math.abs(ay) > 0.2) { screen.resize(1 - ay * 0.02); markLayout(); }
       }
       if (!right) {                                           // left thumbstick: seek ±30 s in replays
         const ax = src.gamepad.axes?.[2] || 0, key = "seek";
@@ -657,6 +825,7 @@ export function setupXR(ctx) {
 
     // rays, hover and the teleport marker
     let hover = null, hx = null, teleHand = null, teleAt = null;
+    hoverUnit = null;
     for (const h of hands) {
       if (!h.source) { h.ray.visible = false; continue; }
       const isHand = !!h.source.hand;
@@ -675,7 +844,9 @@ export function setupXR(ctx) {
       }
       if (!placed) { h.ray.visible = !isHand; h.ray.scale.z = 0.6; h.ray.material.color.setHex(0xffffff); continue; }
       if (roomScale) {
-        const g = cmd.pickRay(rayFrom(h)).groundWorld;
+        const pk = cmd.pickRay(rayFrom(h));
+        if (pk.unit && hoverUnit == null) hoverUnit = pk.unit[0];
+        const g = pk.groundWorld;
         if (g) {
           showRay(h, g.distanceTo(raycaster.ray.origin), h.teleArm ? 0x7cf0ff : 0x5aa8b8);
           // one marker: the hand that's aiming wins, else the right hand
@@ -683,9 +854,14 @@ export function setupXR(ctx) {
         } else { h.ray.visible = !isHand; h.ray.scale.z = 0.6; h.ray.material.color.setHex(0xffffff); }
         continue;
       }
-      // tabletop: command feedback (controllers only; hands stay ray-less unless over UI)
-      if (isHand) { h.ray.visible = false; continue; }
-      const pick = cmd?.can() ? cmd.pickRay(rayFrom(h)) : null;
+      // tabletop: point at a unit for its info card; command feedback when you can command
+      const pick = cmd ? cmd.pickRay(rayFrom(h)) : null;
+      if (pick?.unit && hoverUnit == null) hoverUnit = pick.unit[0];
+      if (isHand) {   // hands stay ray-less unless they're on a unit or UI
+        if (pick?.unit) showRay(h, 0.5, 0xd8dde6); else h.ray.visible = false;
+        continue;
+      }
+      if (!cmd?.can()) { showRay(h, pick?.unit ? 0.5 : 0.6, pick?.unit ? 0xd8dde6 : 0xffffff); continue; }
       const hitWorld = pick?.unit ? null : pick?.groundWorld;
       showRay(h, hitWorld ? hitWorld.distanceTo(raycaster.ray.origin) : 0.6,
         !pick ? 0xffffff : pick.unit ? (cmd.mine(pick.unit) ? 0x45e27a : 0xff5a52) : 0xbfd7ff);
@@ -697,6 +873,7 @@ export function setupXR(ctx) {
         selBox.visible = Math.hypot(a[0] - b[0], a[1] - b[1]) > 3;
       }
     }
+    updateCard(performance.now());
     teleMarker.visible = !!teleAt;
     if (teleAt) {
       teleMarker.position.copy(teleAt).y += 0.01;
@@ -722,5 +899,5 @@ export function setupXR(ctx) {
 
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
-           get teleVisible() { return teleMarker.visible; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
+           get teleVisible() { return teleMarker.visible; }, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
 }

@@ -38,7 +38,13 @@
     padding: 3px 7px; border-radius: 6px; }
   #replays { width: 100%; margin-top: 8px; background: #1b2130; color: #d8dde6; border: 1px solid #2c3446; border-radius: 6px; padding: 4px; font: inherit; }
   #tip { position: fixed; pointer-events: none; background: rgba(12,15,22,.9); border: 1px solid #2c3446; border-radius: 6px;
-    padding: 3px 7px; font-size: 12px; display: none; z-index: 6; white-space: nowrap; }
+    padding: 5px 8px; font-size: 12px; display: none; z-index: 6; white-space: nowrap; min-width: 150px; }
+  #tip .tt { margin-bottom: 3px; }
+  #tip .tb { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #a9b2c3; }
+  #tip .tb span:first-child { width: 44px; }
+  #tip .tb i { flex: 1; height: 5px; background: #252c3b; border-radius: 3px; overflow: hidden; display: block; }
+  #tip .tb b { display: block; height: 100%; }
+  #tip .tl { font-size: 11px; color: #c9d1de; margin-top: 2px; }
   .err { color: #ff8a80; }
   #help { position: fixed; bottom: 12px; left: 12px; font-size: 11px; color: #6b7588; }
 </style>

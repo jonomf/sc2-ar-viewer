@@ -7,6 +7,7 @@
 //   Ctrl+A or F2: select army · Esc: clear · hold Space (or middle-drag): orbit the camera
 // XR uses pickRay() / commandAt() / boxSelect() from xr.js.
 import * as THREE from "three";
+import { describeHTML } from "./infocard.js";
 
 const WORKERS = /^(SCV|Probe|Drone|MULE|Larva|Egg|Overlord|Overseer|OverlordTransport|Broodling|LarvaEgg)/;
 
@@ -171,22 +172,27 @@ export function setupCommands(ctx) {
       return p.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
     }, d.shift);
   });
-  // hover tooltip: unit name, owner, health
+  // hover tooltip: name, owner, health/shields/energy, current orders (details come from the bridge on request)
   const tip = document.getElementById("tip");
-  let tipAt = 0;
+  let tipAt = 0, tipId = null, tipXY = [0, 0];
+  function showTip() {
+    const info = tipId != null && ctx.unitInfo(tipId);
+    if (!info) { tip.style.display = "none"; tipId = null; return; }
+    ctx.inspect([tipId]);
+    tip.innerHTML = describeHTML(info);
+    Object.assign(tip.style, { display: "block", left: tipXY[0] + 14 + "px", top: tipXY[1] + 10 + "px" });
+  }
+  setInterval(() => { if (tipId != null && !drag && !renderer.xr.isPresenting) showTip(); }, 250);
   dom.addEventListener("pointermove", (e) => {
     if (drag || renderer.xr.isPresenting || !tip) return;
     const now = performance.now();
     if (now - tipAt < 60) return;
     tipAt = now;
     const row = pickScreen(e).unit;
-    if (!row) { tip.style.display = "none"; return; }
-    const owner = ctx.meta()?.players?.find((p) => p.id === row[2]);
-    const name = typeOf(row)[0].replace(/([a-z])([A-Z])/g, "$1 $2");
-    tip.textContent = `${name}${owner ? " · " + owner.name : ""}${row[2] >= 1 && row[2] <= 8 ? " · " + Math.round(row[8] * 100) + "%" : ""}`;
-    Object.assign(tip.style, { display: "block", left: e.clientX + 14 + "px", top: e.clientY + 10 + "px" });
+    tipId = row ? row[0] : null; tipXY = [e.clientX, e.clientY];
+    showTip();
   });
-  dom.addEventListener("pointerleave", () => { if (tip) tip.style.display = "none"; });
+  dom.addEventListener("pointerleave", () => { if (tip) tip.style.display = "none"; tipId = null; });
   dom.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (!can() || renderer.xr.isPresenting) return;

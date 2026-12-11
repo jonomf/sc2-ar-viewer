@@ -55,6 +55,8 @@ class Hub:
         self.ids = {}              # ws -> small client id (for WebRTC signaling)
         self.next_id = 1
         self.last_frame = None     # replayed to new viewers, so a paused game still shows units
+        self.inspect = {}          # unit id -> time a viewer last asked for its details
+        self.abil_names = {}       # ability id -> name, for unit orders
 
     async def handler(self, ws):
         self.clients.add(ws)
@@ -84,6 +86,12 @@ class Hub:
                 elif cmd == "command":
                     self.commands.append(msg)
                     continue
+                elif cmd == "inspect":
+                    # a viewer is looking at these units: send their details with the next frames (for ~3 s)
+                    now = time.monotonic()
+                    for i in msg.get("ids", [])[:8]:
+                        self.inspect[int(i)] = now
+                    continue
                 elif cmd == "load" and msg.get("path"):
                     self.load_request = msg["path"]
                     self.restart_requested = True
@@ -110,6 +118,12 @@ class Hub:
             log(f"viewer disconnected ({len(self.clients)} total)")
             # let capture pages drop their connection to this viewer
             await self.broadcast({"type": "rtc", "kind": "bye", "from": cid})
+
+    def inspected(self):
+        now = time.monotonic()
+        for i in [i for i, t in self.inspect.items() if now - t > 3]:
+            del self.inspect[i]
+        return self.inspect
 
     def state_msg(self):
         return {"type": "state", "paused": self.paused, "speed": self.speed}
@@ -349,7 +363,9 @@ async def send_map_and_types(hub, game, sc, data_pb2, map_name):
     pathing = decode_grid(raw.pathing_grid, w, h)
     placement = decode_grid(raw.placement_grid, w, h)
 
-    dat = (await game.req(data=sc.RequestData(unit_type_id=True))).data
+    dat = (await game.req(data=sc.RequestData(unit_type_id=True, ability_id=True))).data
+    hub.abil_names = {a.ability_id: (a.friendly_name or a.link_name or "").replace("_", " ")
+                      for a in dat.abilities if a.available}
     structure = data_pb2.Attribute.Value("Structure")
     types = {u.unit_id: [u.name, 1 if structure in u.attributes else 0] for u in dat.units if u.name}
     await hub.broadcast({"type": "types", "types": types}, cache=True)
@@ -395,6 +411,36 @@ def pack_units(ob, tags):
                       round(u.facing, 2), round(u.radius, 2), round(hp, 3), flags,
                       target, round(u.weapon_cooldown, 2)])
     return units
+
+
+def unit_details(ob, tags, hub):
+    """Extra info for the units a viewer is inspecting (the info card)."""
+    want = hub.inspected()
+    if not want:
+        return None
+    out = {}
+    for u in ob.raw_data.units:
+        i = tags.ids.get(u.tag)
+        if i not in want:
+            continue
+        d = {"hp": [round(u.health), round(u.health_max)], "build": round(u.build_progress, 3)}
+        if u.shield_max:
+            d["shield"] = [round(u.shield), round(u.shield_max)]
+        if u.energy_max:
+            d["energy"] = [round(u.energy), round(u.energy_max)]
+        if u.orders:
+            d["orders"] = [{"name": hub.abil_names.get(o.ability_id, f"ability {o.ability_id}"),
+                            "progress": round(o.progress, 3)} for o in u.orders[:5]]
+        if u.cargo_space_max:
+            d["cargo"] = [u.cargo_space_taken, u.cargo_space_max]
+        if u.assigned_harvesters or u.ideal_harvesters:
+            d["workers"] = [u.assigned_harvesters, u.ideal_harvesters]
+        if u.mineral_contents or u.vespene_contents:
+            d["resources"] = u.mineral_contents or u.vespene_contents
+        if u.buff_ids:
+            d["buffs"] = len(u.buff_ids)
+        out[i] = d
+    return out
 
 
 def dead_ids(ob, tags):
@@ -470,6 +516,8 @@ async def stream_loop(hub, game, sc, args, realtime=False):
         pc = ob.player_common
         await hub.broadcast({"type": "frame", "loop": ob.game_loop, "dt": 1 / args.fps,
                              "units": pack_units(ob, tags), "dead": dead_ids(ob, tags),
+                             "cam": [round(ob.raw_data.player.camera.x, 1), round(ob.raw_data.player.camera.y, 1)],
+                             "detail": unit_details(ob, tags, hub),
                              "eco": [pc.minerals, pc.vespene, pc.food_used, pc.food_cap]})
         next_t += 1 / args.fps
         await asyncio.sleep(max(0, next_t - time.monotonic()))
@@ -596,24 +644,32 @@ def find_cached_map(name):
 
 
 def resolve_map(name, root):
-    """Return a map path relative to <SC2>/Maps (the retail client only loads maps from there).
-    Accepts a map name ("Acropolis LE"), a file name, or a full path; copies the file in if needed.
-    Falls back to the Battle.net cache for maps you've played."""
+    """Find a map for a live game. Returns (path relative to <SC2>/Maps, absolute path) or (None, None).
+    Accepts a map name ("Acropolis LE", "Simple64"), a file name, or a full path. Searches <SC2>/Maps
+    recursively (Blizzard's map packs unzip into nested folders), then falls back to the Battle.net cache."""
     import shutil
     maps_dir = os.path.join(root, "Maps")
     os.makedirs(maps_dir, exist_ok=True)
-    fname = os.path.basename(name) if name.lower().endswith(".sc2map") else name.replace(" ", "") + ".SC2Map"
-    if os.path.exists(os.path.join(maps_dir, fname)):
-        return fname
-    for src in (name, os.path.join(HERE, "maps", fname)):
-        if os.path.isfile(src):
-            shutil.copyfile(src, os.path.join(maps_dir, fname))
-            return fname
+    if os.path.isfile(name):
+        rel = os.path.relpath(name, maps_dir)
+        if rel.startswith(".."):
+            shutil.copyfile(name, os.path.join(maps_dir, os.path.basename(name)))
+            rel = os.path.basename(name)
+        return rel, os.path.join(maps_dir, rel)
+    key = lambda s: os.path.splitext(os.path.basename(s))[0].lower().replace(" ", "")
+    want = key(name)
+    found = glob.glob(os.path.join(maps_dir, "**", "*.SC2Map"), recursive=True)
+    for cand in (want, want + "le", want.removesuffix("le")):
+        hits = [f for f in found if key(f) == cand]
+        if hits:
+            return os.path.relpath(hits[0], maps_dir), hits[0]
+    log(f"map {name!r} not in Maps\\ (have: {', '.join(sorted(key(f) for f in found)[:20]) or 'none'})")
     cached = find_cached_map(name.replace(" LE", ""))
     if cached:
+        fname = name.replace(" ", "") + ".SC2Map"
         shutil.copyfile(cached, os.path.join(maps_dir, fname))
-        return fname
-    return None
+        return fname, os.path.join(maps_dir, fname)
+    return None, None
 
 
 async def run_live(hub, args):
@@ -623,9 +679,12 @@ async def run_live(hub, args):
     diff = sc.Difficulty.Value(args.difficulty)
     game = SC2(args.sc2, args.sc2_port)
     game.sc = sc
-    map_rel = resolve_map(args.map, args.sc2)
+    map_rel, map_abs = resolve_map(args.map, args.sc2)
     if not map_rel:
-        sys.exit(f"Couldn't find map {args.map!r}. Put a .SC2Map in maps/ or pass --map <path>.")
+        msg = (f"Couldn't find map {args.map!r}. Unzip Blizzard's map packs into StarCraft II\\Maps "
+               f"or pass --map with a map name or path.")
+        await hub.broadcast({"type": "error", "message": msg})
+        sys.exit(msg)
     log(f"map file: Maps\\{map_rel}")
     try:
         while True:
@@ -634,9 +693,13 @@ async def run_live(hub, args):
             req.player_setup.add(type=sc.PlayerType.Value("Participant"), race=race, player_name=args.name)
             req.player_setup.add(type=sc.PlayerType.Value("Computer"), race=ai_race, difficulty=diff)
             req.local_map.map_path = map_rel
+            with open(map_abs, "rb") as f:   # also send the bytes, as pysc2 does: works whatever SC2 thinks of the path
+                req.local_map.map_data = f.read()
             r = (await game.req(create_game=req)).create_game
             if r.error:
-                sys.exit(f"create_game failed: {sc.ResponseCreateGame.Error.Name(r.error)} {r.error_details}")
+                msg = f"create_game failed: {sc.ResponseCreateGame.Error.Name(r.error)} {r.error_details}"
+                await hub.broadcast({"type": "error", "message": msg})
+                sys.exit(msg)
             opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
                                        show_burrowed_shadows=True, raw_crop_to_playable_area=False)
             j = (await game.req(join_game=sc.RequestJoinGame(race=race, options=opts, player_name=args.name))).join_game
@@ -727,6 +790,7 @@ async def run_demo(hub, args):
     loop = 0
     last = {}  # id -> (x, y) last sent position
     COOLDOWN = {48: 0.61, 73: 0.86, 35: 1.43, 80: 0.36}   # seconds between shots, roughly
+    demo_cam = [40.0, 40.0]
     by_id = {m["id"]: m for m in movers}
     while True:
         if hub.seek_request is not None:
@@ -831,7 +895,33 @@ async def run_demo(hub, args):
             units.append([m["id"], m["type"], m["owner"], round(x, 2), round(y, 2), round(zz, 2),
                           round(facing, 2), radius, round(max(0.05, hp), 2), FLAG_FLYING if fly else 0])
             units[-1] += [target, cd] if m["kind"] != "worker" else [0, 0.0]
-        await hub.broadcast({"type": "frame", "loop": loop, "dt": 1 / args.fps, "units": units, "dead": dead})
+        # demo camera: drifts after Red's army, like a player following the fight
+        army = [u for u in units if u[2] == 1 and u[1] in (48, 35)]
+        if army:
+            ax = sum(u[3] for u in army) / len(army); ay = sum(u[4] for u in army) / len(army)
+            demo_cam = [demo_cam[0] + (ax - demo_cam[0]) * 0.08, demo_cam[1] + (ay - demo_cam[1]) * 0.08]
+        want = hub.inspected()
+        detail = None
+        if want:
+            names = {45: "Harvest Gather", 84: "Harvest Gather", 48: "Attack", 73: "Attack", 35: "Attack", 80: "Attack"}
+            maxhp = {45: (45, 0), 84: (20, 20), 48: (45, 0), 73: (100, 50), 35: (135, 0), 80: (150, 100), 18: (1500, 0), 59: (1000, 1000)}
+            detail = {}
+            for u in units:
+                if u[0] in want:
+                    hm, sm = maxhp.get(u[1], (100, 0))
+                    tot = (hm + sm) * u[8]
+                    d = {"hp": [round(min(hm, tot)), hm], "build": 1}
+                    if sm:
+                        d["shield"] = [round(max(0, tot - hm)), sm]
+                    if u[1] in names:
+                        d["orders"] = [{"name": names[u[1]], "progress": 0}]
+                    if u[1] == 18:
+                        d["orders"] = [{"name": "Train SCV", "progress": round((t / 12) % 1, 3)}]; d["workers"] = [10, 16]
+                    if u[1] == 80:
+                        d["energy"] = [round(50 + 40 * math.sin(t / 5)), 100]
+                    detail[u[0]] = d
+        await hub.broadcast({"type": "frame", "loop": loop, "dt": 1 / args.fps, "units": units, "dead": dead,
+                             "cam": [round(demo_cam[0], 1), round(demo_cam[1], 1)], "detail": detail})
         await asyncio.sleep(1 / args.fps)
 
 
