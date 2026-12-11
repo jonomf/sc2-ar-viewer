@@ -1,0 +1,27 @@
+{
+  "name": "barracks",
+  "footprint": 3,
+  "notes": "Long prefab hall with a ribbed roof, upper deck, front blast door, side exhausts and a catwalk.",
+  "parts": [
+    {"name": "foundation", "shape": "box", "size": [2.8, 0.18, 2.4], "pos": [0, 0.09, 0], "mat": "dark", "bevel": 0.03},
+    {"name": "main hall", "shape": "box", "size": [2.6, 0.9, 1.8], "pos": [0, 0.63, 0.1], "mat": "hull", "bevel": 0.06},
+    {"name": "team band", "shape": "box", "size": [2.62, 0.12, 1.82], "pos": [0, 0.92, 0.1], "mat": "team"},
+    {"name": "roof", "shape": "box", "size": [2.6, 0.08, 1.8], "pos": [0, 1.12, 0.1], "mat": "dark"},
+    {"name": "roof ribs", "shape": "box", "size": [0.1, 0.1, 1.84], "pos": [-1.1, 1.19, 0.1], "mat": "metal", "repeat": {"count": 6, "step": [0.44, 0, 0]}},
+    {"name": "upper deck", "shape": "box", "size": [1.4, 0.55, 0.9], "pos": [0.45, 1.43, -0.35], "mat": "hull", "bevel": 0.05},
+    {"name": "deck windows", "shape": "box", "size": [1.42, 0.14, 0.92], "pos": [0.45, 1.52, -0.35], "mat": "glass"},
+    {"name": "blast door", "shape": "box", "size": [0.95, 0.62, 0.06], "pos": [-0.35, 0.49, 1.02], "mat": "dark"},
+    {"name": "door header", "shape": "box", "size": [1.1, 0.1, 0.08], "pos": [-0.35, 0.85, 1.03], "mat": "hazard"},
+    {"name": "door step", "shape": "wedge", "size": [0.95, 0.18, 0.3], "pos": [-0.35, 0.09, 1.17], "mat": "metal"},
+    {"name": "door light", "shape": "box", "size": [0.16, 0.08, 0.1], "pos": [-0.35, 0.96, 1.06], "mat": "light"},
+    {"name": "hall windows", "shape": "box", "size": [0.22, 0.12, 0.04], "pos": [0.4, 0.72, 1.01], "mat": "glass", "repeat": {"count": 3, "step": [0.35, 0, 0]}},
+    {"name": "exhausts", "shape": "cylinder", "radius": 0.12, "height": 0.5, "segments": 10, "pos": [1.35, 0.8, -0.35], "rot": [0, 0, 90], "mat": "vent", "repeat": {"count": 2, "step": [0, 0, 0.45]}},
+    {"name": "catwalk", "shape": "box", "size": [0.25, 0.04, 1.6], "pos": [-1.43, 0.95, 0.1], "mat": "metal"},
+    {"name": "railing", "shape": "box", "size": [0.03, 0.18, 1.6], "pos": [-1.55, 1.05, 0.1], "mat": "metal"},
+    {"name": "ladder", "shape": "box", "size": [0.2, 0.78, 0.03], "pos": [-1.43, 0.55, 0.95], "mat": "metal"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.03, "height": 0.7, "segments": 6, "pos": [0.95, 2.05, -0.6], "mat": "metal"},
+    {"name": "antenna bar", "shape": "box", "size": [0.4, 0.03, 0.03], "pos": [0.95, 2.25, -0.6], "mat": "metal"},
+    {"name": "antenna light", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.95, 2.42, -0.6], "mat": "light"}
+  ],
+  "detail": []
+}

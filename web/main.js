@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { setupXR } from "./xr.js";
 import { setupCommands } from "./command.js";
+import { buildModel, makeMaterial, modelScale, watchModels, TEAM_MAT } from "./modelkit.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
   const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
@@ -216,14 +217,46 @@ function category(row) {
   return t[1] ? "struct" : "ground";
 }
 
+// ---------------------------------------------------------------- building models (web/models/*.json, hot-reloaded)
+const MODEL_CAP = 512;
+let modelTypes = {};              // SC2 unit type name -> model name
+const modelLayers = new Map();    // model name -> { model, meshes: [{ mesh, team }] }
+function rebuildModels({ index, specs, errors }) {
+  for (const { meshes } of modelLayers.values())
+    for (const { mesh } of meshes) { world.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+  modelLayers.clear();
+  modelTypes = index?.types || {};
+  for (const [name, spec] of Object.entries(specs)) {
+    let model;
+    try { model = buildModel(spec); } catch (e) { errors.push(e.message); continue; }
+    const meshes = model.groups.map(({ mat, geometry }) => {
+      const mesh = new THREE.InstancedMesh(geometry, makeMaterial(mat), MODEL_CAP);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      world.add(mesh);
+      return { mesh, team: mat === TEAM_MAT };
+    });
+    modelLayers.set(name, { model, meshes });
+  }
+  const el = document.getElementById("modelerr");
+  if (el) el.textContent = errors.length ? "Model errors: " + errors.join(" · ") : "";
+  if (errors.length) console.warn("model errors", errors);
+}
+watchModels(rebuildModels);
+const modelFor = (typeId) => modelLayers.get(modelTypes[types[typeId]?.[0]]);
+
 const tmp = new THREE.Object3D();
 const color = new THREE.Color();
+const tint = new THREE.Color();
 const white = new THREE.Color(0xffffff), dark = new THREE.Color(0x0b0d12);
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 function render() {
   const t = Math.min(1, (performance.now() - frameAt) / frameDur);
   for (const k in layers) layers[k].count = 0;
+  for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) mesh.count = 0;
 
   for (const row of current) {
     const u = units.get(row[0]);
@@ -256,6 +289,23 @@ function render() {
     tmp.position.set(x, Y, -y);
     tmp.rotation.set(0, facing, 0);
     let top = 1;
+    const ml = (cat === "struct" || cat === "air") ? modelFor(type) : null;
+    if (ml) {
+      // instanced building model: team parts take the player colour, the rest a neutral tint
+      tint.setHex(0xffffff);
+      if (flags & FLAG.BUILDING) tint.setHex(0xe8f4ff);
+      if (flags & FLAG.CLOAKED) tint.lerp(dark, 0.5);
+      if (flags & FLAG.SNAPSHOT) tint.multiplyScalar(0.5);
+      const s = modelScale(ml.model, r);
+      tmp.rotation.set(0, 0, 0);
+      tmp.scale.set(s, s * ((flags & FLAG.BUILDING) ? 0.55 : 1), s);
+      tmp.updateMatrix();
+      for (const { mesh, team } of ml.meshes) {
+        if (mesh.count >= MODEL_CAP) continue;
+        mesh.setMatrixAt(mesh.count, tmp.matrix); mesh.setColorAt(mesh.count, team ? color : tint); mesh.count++;
+      }
+      top = ml.model.height * tmp.scale.y;
+    } else {
     switch (cat) {
       case "ground": tmp.scale.set(r, r * 1.5 + 0.2, r); top = r * 1.5 + 0.2; if (flags & FLAG.BURROWED) tmp.scale.y *= 0.2; break;
       case "struct": tmp.scale.set(r * 1.6, r * 0.7 + 0.5, r * 1.6); tmp.rotation.y = 0; top = r * 0.7 + 0.5; break;
@@ -267,8 +317,9 @@ function render() {
     tmp.updateMatrix();
     const L = layers[cat];
     L.setMatrixAt(L.count, tmp.matrix); L.setColorAt(L.count, color); L.count++;
+    }
 
-    if (cat === "ground" || cat === "air") { // facing nose
+    if (!ml && (cat === "ground" || cat === "air")) { // facing nose
       tmp.scale.set(r, r, r);
       if (cat === "air") tmp.position.y -= r * 0.55;
       tmp.updateMatrix();
@@ -287,6 +338,10 @@ function render() {
   for (const k in layers) {
     layers[k].instanceMatrix.needsUpdate = true;
     if (layers[k].instanceColor) layers[k].instanceColor.needsUpdate = true;
+  }
+  for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) {
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 }
 
@@ -428,4 +483,4 @@ renderer.setAnimationLoop((t, frame) => {
   render();
   renderer.render(scene, camera);
 });
-window.__sc2 = { units, layers, board, xr, cmd, selected, camera, world, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { units, layers, board, xr, cmd, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

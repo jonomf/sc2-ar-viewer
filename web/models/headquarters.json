@@ -1,0 +1,29 @@
+{
+  "name": "headquarters",
+  "footprint": 5,
+  "notes": "Fortified hex command hub on four splayed landing struts, with a ramp, bay door and a control tower.",
+  "parts": [
+    {"name": "foot pads", "shape": "box", "size": [0.8, 0.14, 0.8], "pos": [1.75, 0.07, 1.35], "mat": "metal", "bevel": 0.04, "mirror": "xz"},
+    {"name": "struts", "shape": "box", "size": [0.34, 1.05, 0.34], "pos": [1.55, 0.55, 1.2], "rot": [0, 0, -16], "mat": "dark", "mirror": "xz"},
+    {"name": "underbelly", "shape": "cylinder", "radius": 1.6, "radiusTop": 2.1, "height": 0.4, "segments": 6, "pos": [0, 1.0, 0], "rot": [0, 30, 0], "mat": "dark"},
+    {"name": "main hull", "shape": "cylinder", "radius": 2.1, "height": 1.0, "segments": 6, "pos": [0, 1.7, 0], "rot": [0, 30, 0], "mat": "hull"},
+    {"name": "team band", "shape": "cylinder", "radius": 2.13, "height": 0.24, "segments": 6, "pos": [0, 1.42, 0], "rot": [0, 30, 0], "mat": "team"},
+    {"name": "roof chamfer", "shape": "cylinder", "radius": 2.1, "radiusTop": 1.5, "height": 0.4, "segments": 6, "pos": [0, 2.4, 0], "rot": [0, 30, 0], "mat": "hull"},
+    {"name": "roof deck", "shape": "cylinder", "radius": 1.5, "height": 0.1, "segments": 6, "pos": [0, 2.65, 0], "rot": [0, 30, 0], "mat": "dark"},
+    {"name": "bay door", "shape": "box", "size": [1.3, 0.75, 0.12], "pos": [0, 1.6, 1.83], "mat": "dark"},
+    {"name": "door header", "shape": "box", "size": [1.5, 0.12, 0.16], "pos": [0, 2.03, 1.84], "mat": "hazard"},
+    {"name": "ramp", "shape": "wedge", "size": [1.1, 1.22, 1.0], "pos": [0, 0.61, 2.0], "mat": "metal"},
+    {"name": "control tower", "shape": "box", "size": [1.1, 1.0, 1.0], "pos": [0.55, 3.15, -0.45], "mat": "hull", "bevel": 0.06},
+    {"name": "tower windows", "shape": "box", "size": [1.14, 0.22, 1.04], "pos": [0.55, 3.38, -0.45], "mat": "glass"},
+    {"name": "tower cap", "shape": "box", "size": [1.22, 0.1, 1.12], "pos": [0.55, 3.7, -0.45], "mat": "dark"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.03, "height": 0.6, "segments": 6, "pos": [0.85, 4.05, -0.7], "mat": "metal"},
+    {"name": "antenna light", "shape": "sphere", "radius": 0.07, "segments": 8, "pos": [0.85, 4.38, -0.7], "mat": "light"},
+    {"name": "radar mast", "shape": "cylinder", "radius": 0.06, "height": 0.9, "segments": 8, "pos": [-0.85, 3.15, 0.35], "mat": "metal"},
+    {"name": "radar dish", "shape": "cylinder", "radius": 0.12, "radiusTop": 0.48, "height": 0.2, "segments": 16, "pos": [-0.85, 3.65, 0.35], "rot": [28, 0, 0], "mat": "metal"},
+    {"name": "floodlights", "shape": "box", "size": [0.2, 0.12, 0.12], "pos": [1.0, 2.76, 1.05], "mat": "light", "mirror": "x"},
+    {"name": "roof vents", "shape": "box", "size": [0.5, 0.12, 0.32], "pos": [-0.55, 2.76, -0.75], "mat": "vent", "repeat": {"count": 2, "step": [0, 0, 0.42]}}
+  ],
+  "detail": [
+    {"name": "hull panel seams (Blender: boolean grooves)", "shape": "box", "size": [0.03, 0.8, 4.4], "pos": [0, 1.7, 0], "radial": 3, "mat": "vent"}
+  ]
+}

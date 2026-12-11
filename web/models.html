@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC2 Miniature · Models</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0b0d12; overflow: hidden;
+    font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #d8dde6; }
+  #panel { position: fixed; top: 12px; left: 12px; background: rgba(12,15,22,.85); border: 1px solid #222936;
+    border-radius: 10px; padding: 10px 12px; min-width: 240px; max-width: 360px; }
+  h1 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  button { background: #1b2130; color: #d8dde6; border: 1px solid #2c3446; border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
+  button.on { background: #2f4a7a; border-color: #4a6db0; }
+  #list div { display: flex; justify-content: space-between; gap: 12px; color: #8b95a7; font-variant-numeric: tabular-nums; }
+  #list b { color: #d8dde6; font-weight: 500; }
+  #errors { color: #ff8a80; white-space: pre-wrap; margin-top: 6px; }
+  #stamp { color: #6b7588; font-size: 11px; margin-top: 6px; }
+  #help { position: fixed; bottom: 12px; left: 12px; font-size: 11px; color: #6b7588; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>Building models</h1>
+  <div id="list">Loading web/models/…</div>
+  <div class="row">
+    <button id="spin" class="on">Turntable</button>
+    <button data-team="0xe5484d" class="on">Red</button>
+    <button data-team="0x3b82f6">Blue</button>
+    <button id="grid" class="on">Cell grid</button>
+  </div>
+  <div id="errors"></div>
+  <div id="stamp"></div>
+</div>
+<div id="help">Edits to web/models/*.json show up here and on the board within ~1 s · drag to orbit · scroll to zoom · the small cylinder is a marine for scale</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { buildModel, makeMaterial, watchModels, TEAM_MAT } from "./modelkit.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0d12);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.02, 500);
+camera.position.set(0, 9, 16);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 1, 0);
+scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2418, 1.1));
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+sun.position.set(-8, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x8f866e, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(40, 40, 0x5a5444, 0x6f6855);
+grid.position.y = 0.002;
+scene.add(grid);
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+let team = new THREE.Color(0xe5484d), spin = true;
+const holder = new THREE.Group();
+scene.add(holder);
+const teamMats = [];
+
+function rebuild({ specs, errors }) {
+  for (const c of [...holder.children]) { holder.remove(c); c.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+  teamMats.length = 0;
+  const names = Object.keys(specs);
+  const rows = [];
+  let x = 0;
+  const built = [];
+  for (const name of names) {
+    try { built.push(buildModel(specs[name])); }
+    catch (e) { errors.push(e.message); }
+  }
+  const gap = 2;
+  const total = built.reduce((s, m) => s + m.footprint + gap, -gap);
+  x = -total / 2;
+  for (const m of built) {
+    const g = new THREE.Group();
+    let tris = 0;
+    for (const { mat, geometry } of m.groups) {
+      const material = makeMaterial(mat);
+      if (mat === TEAM_MAT) { material.color.copy(team); teamMats.push(material); }
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+      tris += geometry.attributes.position.count / 3;
+    }
+    // footprint outline + a marine-sized pawn for scale
+    const fp = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(m.footprint, m.footprint).rotateX(-Math.PI / 2)),
+      new THREE.LineBasicMaterial({ color: 0x45e27a }));
+    fp.position.y = 0.01;
+    const wrap = new THREE.Group();
+    wrap.add(g, fp);
+    const pawn = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.375, 0.76, 14).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: 0xe5484d }));
+    pawn.position.set(m.footprint / 2 + 0.6, 0, m.footprint / 2 + 0.2);
+    pawn.castShadow = true;
+    wrap.add(pawn);
+    wrap.position.x = x + m.footprint / 2;
+    wrap.userData.spin = g;
+    holder.add(wrap);
+    x += m.footprint + gap;
+    rows.push(`<div><b>${m.name}</b><span>${m.footprint}×${m.footprint} · ${m.partCount} parts · ${Math.round(tris).toLocaleString()} tris</span></div>`);
+  }
+  document.getElementById("list").innerHTML = rows.join("") || "No models found.";
+  document.getElementById("errors").textContent = errors.join("\n");
+  document.getElementById("stamp").textContent = "updated " + new Date().toLocaleTimeString();
+  const span = Math.max(8, total);
+  if (!rebuild.framed) { camera.position.set(0, span * 0.55, span * 0.95); rebuild.framed = true; }
+}
+watchModels(rebuild);
+
+document.getElementById("spin").onclick = (e) => { spin = !spin; e.target.classList.toggle("on", spin); if (!spin) holder.children.forEach((w) => w.userData.spin.rotation.y = 0); };
+document.getElementById("grid").onclick = (e) => { grid.visible = !grid.visible; e.target.classList.toggle("on", grid.visible); };
+document.querySelectorAll("[data-team]").forEach((b) => b.onclick = () => {
+  team.setHex(+b.dataset.team);
+  teamMats.forEach((m) => m.color.copy(team));
+  document.querySelectorAll("[data-team]").forEach((o) => o.classList.toggle("on", o === b));
+});
+window.__models = { holder, scene, camera };
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (spin) holder.children.forEach((w) => (w.userData.spin.rotation.y += dt * 0.35));
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

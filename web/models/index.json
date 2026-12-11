@@ -1,0 +1,19 @@
+{
+  "notes": "models: name -> spec file. types: SC2 unit type name -> model name. Mapped by role across all three races for now; edit freely.",
+  "models": {
+    "headquarters": "headquarters.json",
+    "supply-bunker": "supply-bunker.json",
+    "barracks": "barracks.json"
+  },
+  "types": {
+    "CommandCenter": "headquarters", "CommandCenterFlying": "headquarters",
+    "OrbitalCommand": "headquarters", "OrbitalCommandFlying": "headquarters",
+    "PlanetaryFortress": "headquarters",
+    "Nexus": "headquarters", "Hatchery": "headquarters", "Lair": "headquarters", "Hive": "headquarters",
+
+    "SupplyDepot": "supply-bunker", "SupplyDepotLowered": "supply-bunker", "Pylon": "supply-bunker",
+
+    "Barracks": "barracks", "BarracksFlying": "barracks",
+    "Gateway": "barracks", "WarpGate": "barracks", "SpawningPool": "barracks"
+  }
+}

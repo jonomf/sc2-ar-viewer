@@ -1,0 +1,19 @@
+{
+  "name": "supply-bunker",
+  "footprint": 2,
+  "notes": "Squat armored bunker with sloped skirts and stacked cargo containers on the roof.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [1.5, 0.45, 1.5], "pos": [0, 0.225, 0], "mat": "hull", "bevel": 0.06},
+    {"name": "front/back skirts", "shape": "wedge", "size": [1.5, 0.38, 0.25], "pos": [0, 0.19, 0.875], "mat": "hull", "mirror": "z"},
+    {"name": "side skirts", "shape": "wedge", "size": [1.5, 0.38, 0.25], "pos": [0.875, 0.19, 0], "rot": [0, 90, 0], "mat": "hull", "mirror": "x"},
+    {"name": "team stripe", "shape": "box", "size": [1.52, 0.1, 1.52], "pos": [0, 0.36, 0], "mat": "team"},
+    {"name": "roof plate", "shape": "box", "size": [1.3, 0.08, 1.3], "pos": [0, 0.49, 0], "mat": "dark"},
+    {"name": "container A", "shape": "box", "size": [0.9, 0.32, 0.42], "pos": [-0.05, 0.69, -0.28], "mat": "hull", "bevel": 0.03},
+    {"name": "container ribs", "shape": "box", "size": [0.04, 0.34, 0.44], "pos": [-0.42, 0.69, -0.28], "mat": "metal", "repeat": {"count": 4, "step": [0.25, 0, 0]}},
+    {"name": "container B", "shape": "box", "size": [0.7, 0.32, 0.42], "pos": [0.1, 0.69, 0.22], "mat": "team", "bevel": 0.03},
+    {"name": "container C", "shape": "box", "size": [0.5, 0.26, 0.4], "pos": [-0.15, 0.98, -0.28], "mat": "dark", "bevel": 0.03},
+    {"name": "beacon post", "shape": "cylinder", "radius": 0.05, "height": 0.25, "segments": 8, "pos": [0.55, 0.65, 0.52], "mat": "metal"},
+    {"name": "beacon", "shape": "sphere", "radius": 0.08, "segments": 10, "pos": [0.55, 0.82, 0.52], "mat": "light"}
+  ],
+  "detail": []
+}
