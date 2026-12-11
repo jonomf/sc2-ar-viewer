@@ -32,10 +32,14 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 4. Tap **Enter MR**. Look at a table: a blue ring follows the surface. Pull the trigger (or pinch) to put the board there.
 
 Headset controls:
-- **Moving the board:** squeeze the grip (or pinch while pointing off the board) to grab and move it. Grab with both hands to scale and rotate it. Left stick click places it again.
-- **Tilt** (button on the floating info panel; point at it and pull the trigger): off keeps the board level, so grabs only move, turn and scale it. On gives full 6DoF, and the board stays in whatever pose you leave it. Switching tilt off levels the board again.
+- **Panels** (the info panel and the PC screen) stay where you put them in the room. They don't move with the board. Point at a button; it highlights under the ray, and the trigger or a pinch presses it. To move a panel, point at its background and trigger, grip or pinch to grab it. It turns to face you when you let go.
+- **Tabletop:** grip grabs the board (or pinch while pointing off the board); two hands scale and turn it. Left stick click places it again.
+  - **Tilt** (info panel button): off keeps the board level, so grabs only move, turn and scale it. On gives full 6DoF, and the board stays in whatever pose you leave it. Switching tilt off levels it again.
+- **Room scale** (right stick click or the info panel button): you stand inside the map. It's always level, and tilt is unavailable.
+  - Point at the ground: a ray and ring show where you'd land. Pull the trigger or pinch to teleport there.
+  - Grip (or both triggers / both pinches) grabs the world: pull to move, use two hands to turn and to scale yourself up or down. Your feet stay on the terrain.
 - **Replay playback:** X pauses or plays, Y cycles speed, and pushing the left stick ←/→ seeks 30 s.
-- **Commanding (demo/live):** point at the board and pull the trigger or pinch:
+- **Commanding (demo/live, tabletop):** point at the board and pull the trigger or pinch:
   - tap one of your units to select it
   - drag across the ground to box-select
   - tap the ground or an enemy to move or attack

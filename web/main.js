@@ -95,6 +95,15 @@ function groundAt(x, y) {
   return hgt(map.heights[yi * map.w + xi]);
 }
 const toY = (z) => (z - (map ? map.base : 0)) * VSCALE;
+// world-space height of the terrain under a world (x, z) point (board kept level, e.g. room scale)
+const _gv = new THREE.Vector3();
+function groundWorldY(wx, wz) {
+  if (!map) return 0;
+  world.updateWorldMatrix(true, false);
+  world.worldToLocal(_gv.set(wx, 0, wz));
+  const lx = _gv.x, lz = _gv.z;
+  return world.localToWorld(_gv.set(lx, toY(groundAt(lx, -lz)), lz)).y;
+}
 
 // ---------------------------------------------------------------- terrain
 function buildTerrain(m) {
@@ -469,7 +478,7 @@ if (ws?.readyState === 1) screen.onOpen();
 const SPEEDS = [0.5, 1, 2, 4, 8];
 let speed = 1, paused = false;
 const xr = setupXR({
-  renderer, scene, board, camera, cmd, selected, world, screen,
+  renderer, scene, board, camera, cmd, selected, world, screen, groundWorldY,
   mapSize: () => mapSize,
   send,
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
@@ -506,4 +515,4 @@ renderer.setAnimationLoop((t, frame) => {
   render();
   renderer.render(scene, camera);
 });
-window.__sc2 = { units, layers, board, xr, cmd, screen, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

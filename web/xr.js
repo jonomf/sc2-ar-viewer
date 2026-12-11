@@ -2,19 +2,24 @@
 //
 // Controls (controllers or hand pinch):
 //   - Before placing: a ring follows surfaces you look at; trigger / pinch to place the board there.
-//   - Grip (or pinch while pointing off the board): grab and move; grab with both hands to scale/rotate.
-//   - When you can command (live game / demo), point at the board with trigger / pinch:
+//   - Panels (info panel, PC screen): point at them; buttons highlight under the ray, trigger / pinch presses.
+//     Point at a panel's background and trigger / grip / pinch to grab and move it; it turns to face you
+//     when let go. While holding the PC screen, push the stick up/down to resize it.
+//   - Tabletop: grip (or pinch while pointing off the board) grabs the board; two hands scale/rotate.
+//       Tilt off (info panel button): grabs only move, turn and scale it, so it stays level.
+//       Tilt on: full 6DoF, and the board keeps whatever pose you leave it in.
+//     When you can command (live game / demo), point at the board with trigger / pinch:
 //       tap your unit: select it · drag across the ground: box-select · tap ground or enemy: move / attack
 //       right A: select army · right B: clear selection
+//   - Room scale (right stick click or the info panel button): you stand inside the map, always level.
+//       point + trigger / pinch: teleport to the ring on the ground
+//       grip (or both triggers / both pinches): grab the world and pull to move; two hands to turn and
+//       scale yourself. Your feet stay on the terrain.
 //   - Left X: pause or play · left Y: cycle speed · left stick ←/→: seek 30 s · left stick click: place again
-//   - Right stick click: room scale (stand inside the map) ⇄ tabletop (also a button on the info panel)
-//   - "Tilt" button on the info panel: off = grabs only move/yaw/scale the board (stays level);
-//     on = full 6DoF, and the board stays in whatever pose you leave it
-//   - PC screen panel (when cast.html is sharing): point + trigger/grip/pinch to grab and move it;
-//     while holding it, push either stick up/down to resize; it turns to face you when let go
 import * as THREE from "three";
 
 const TABLE_WIDTH = 0.9; // metres across the playable area when first placed
+const ROOM_WIDTH = 14;   // metres across the playable area in room scale
 
 export function setupXR(ctx) {
   const { renderer, scene, board, cmd, screen } = ctx;
@@ -29,6 +34,8 @@ export function setupXR(ctx) {
   function buzz(h, intensity, ms) {
     try { h.source?.gamepad?.hapticActuators?.[0]?.pulse(intensity, ms); } catch {}
   }
+  const camPos = () => new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
+
   // box-selection preview, drawn in map coordinates
   const selBox = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x45e27a, transparent: true, opacity: 0.25, depthTest: false }));
@@ -56,6 +63,8 @@ export function setupXR(ctx) {
 
   // ------------------------------------------------------------ state
   let session = null, hitSource = null, placed = false;
+  let tilt = false, roomScale = false, tableXf = null;
+  let two = null; // two-hand gesture state
   const saved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: new THREE.Vector3(), bg: null };
 
   const reticle = new THREE.Mesh(
@@ -65,21 +74,32 @@ export function setupXR(ctx) {
   reticle.visible = false;
   scene.add(reticle);
 
-  // controllers: rays + grab state
+  // teleport target: a ring + dot on the ground (room scale)
+  const teleMarker = new THREE.Group();
+  teleMarker.add(
+    new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x7cf0ff, transparent: true, opacity: 0.9, depthTest: false })),
+    new THREE.Mesh(new THREE.CircleGeometry(0.05, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x7cf0ff, transparent: true, opacity: 0.9, depthTest: false })));
+  teleMarker.children.forEach((m) => (m.renderOrder = 7));
+  teleMarker.visible = false;
+  scene.add(teleMarker);
+
+  // controllers / hands: rays + interaction state
   const hands = [0, 1].map((i) => {
     const c = renderer.xr.getController(i);
     const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]),
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
     ray.scale.z = 0.6; ray.visible = false;
     c.add(ray);
     scene.add(c);
-    const h = { c, ray, grabbing: false, source: null, buttons: [] };
-    c.addEventListener("connected", (e) => { h.source = e.data; ray.visible = !e.data.hand; });
-    c.addEventListener("disconnected", () => { h.source = null; h.grabbing = false; });
+    const h = { c, ray, grabbing: false, source: null };
+    c.addEventListener("connected", (e) => { h.source = e.data; });
+    c.addEventListener("disconnected", () => { h.source = null; h.grabbing = false; h.teleArm = false; releasePanel(h); });
     c.addEventListener("selectstart", () => onSelectStart(h));
     c.addEventListener("selectend", () => onSelectEnd(h));
-    c.addEventListener("squeezestart", () => { if (session && !tryScreenGrab(h) && placed) startGrab(h); });
-    c.addEventListener("squeezeend", () => { if (!endScreenGrab(h)) endGrab(h); });
+    c.addEventListener("squeezestart", () => onSqueezeStart(h));
+    c.addEventListener("squeezeend", () => onSqueezeEnd(h));
     return h;
   });
 
@@ -93,12 +113,12 @@ export function setupXR(ctx) {
     saved.pos.copy(board.position); saved.quat.copy(board.quaternion); saved.scale.copy(board.scale);
     saved.bg = scene.background;
     if (mode === "immersive-ar") scene.background = null;
-    const s = TABLE_WIDTH / Math.max(1, ctx.mapSize());
-    board.scale.setScalar(s);
+    board.scale.setScalar(TABLE_WIDTH / Math.max(1, ctx.mapSize()));
     board.quaternion.identity();
     board.position.set(0, 0.8, -0.7);
-    placed = false;
+    placed = false; roomScale = false; hudMoved = false;
     hud.visible = true;
+    hudNeedsPlacing = true;
     try {
       const viewer = await session.requestReferenceSpace("viewer");
       hitSource = await session.requestHitTestSource({ space: viewer });
@@ -108,74 +128,119 @@ export function setupXR(ctx) {
   }
 
   function onEnd() {
-    for (const h of hands) endScreenGrab(h);
-    roomScale = false;
-    session = null; hitSource = null; reticle.visible = false; hud.visible = false;
-    for (const h of hands) { if (board.parent === h.c) scene.attach(board); h.grabbing = false; }
+    for (const h of hands) { releasePanel(h); h.teleArm = false; if (board.parent === h.c) scene.attach(board); h.grabbing = false; h.follow = null; }
+    two = null; roomScale = false;
+    session = null; hitSource = null; reticle.visible = false; hud.visible = false; teleMarker.visible = false;
     board.position.copy(saved.pos); board.quaternion.copy(saved.quat); board.scale.copy(saved.scale);
     scene.background = saved.bg;
     ctx.onXR?.(false);
   }
 
-  // ------------------------------------------------------------ grabbing
-  let two = null; // two-hand gesture state
-
-  // ------------------------------------------------------------ PC screen panel
-  function rayHitsScreen(h) {
-    if (!screen?.panel.visible) return false;
-    return rayFrom(h).intersectObject(screen.picture, false).length > 0;
-  }
-  function tryScreenGrab(h) {
-    if (!rayHitsScreen(h)) return false;
-    h.c.attach(screen.panel);
-    h.screenGrab = true;
-    return true;
-  }
-  function endScreenGrab(h) {
-    if (!h.screenGrab) return false;
-    h.screenGrab = false;
-    scene.attach(screen.panel);
-    screen.faceViewer();
-    return true;
-  }
-
-  // ------------------------------------------------------------ room scale
-  const ROOM_WIDTH = 14; // metres across the playable area when standing inside the map
-  let roomScale = false, tableXf = null;
-  function toggleRoomScale() {
-    for (const h of hands) { if (board.parent === h.c) scene.attach(board); h.grabbing = false; }
-    two = null;
-    if (!roomScale) {
-      tableXf = { pos: board.position.clone(), quat: board.quaternion.clone(), s: board.scale.x };
-      const cam = renderer.xr.getCamera();
-      const camPos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
-      board.scale.setScalar(ROOM_WIDTH / Math.max(1, ctx.mapSize()));
-      board.position.set(camPos.x, 0, camPos.z);       // map centre under your feet, terrain at floor level
-    } else if (tableXf) {
-      board.position.copy(tableXf.pos); board.quaternion.copy(tableXf.quat); board.scale.setScalar(tableXf.s);
+  // ------------------------------------------------------------ panels (info panel + PC screen)
+  // Whatever UI the ray points at: { obj, button?, dist, point }
+  function uiUnderRay(h) {
+    const r = rayFrom(h);
+    let best = null;
+    if (hud.visible) {
+      const hit = r.intersectObject(hud, false)[0];
+      if (hit) {
+        const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * HUD_H;
+        const button = HUD_BUTTONS.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null;
+        best = { obj: hud, button, dist: hit.distance, point: hit.point };
+      }
     }
-    roomScale = !roomScale;
-    placed = true;
-    if (!tilt) levelBoard();
+    if (screen?.panel.visible) {
+      const hit = r.intersectObject(screen.picture, false)[0];
+      if (hit && (!best || hit.distance < best.dist)) best = { obj: screen.panel, button: null, dist: hit.distance, point: hit.point };
+    }
+    return best;
+  }
+  function grabPanel(h, obj) {
+    h.c.attach(obj);
+    h.panel = obj;
+    if (obj === hud) hudMoved = true;
+  }
+  function releasePanel(h) {
+    if (!h.panel) return false;
+    const obj = h.panel;
+    h.panel = null;
+    scene.attach(obj);
+    obj.lookAt(camPos());          // face you, wherever you left it
+    return true;
+  }
+  function pressButton(h, b) {
+    if (b.disabled?.()) { buzz(h, 0.1, 15); return; }
+    b.press();
+    buzz(h, 0.4, 25);
     drawHud();
   }
 
+  // ------------------------------------------------------------ room scale
+  // keep the terrain under your feet at floor level
+  function snapFeet() {
+    const c = camPos();
+    board.updateWorldMatrix(true, true);
+    board.position.y -= ctx.groundWorldY(c.x, c.z);
+  }
+  function enterRoomScale() {
+    tableXf = { pos: board.position.clone(), quat: board.quaternion.clone(), s: board.scale.x };
+    const c = camPos();
+    levelBoard();                                   // no pitch / roll in room scale
+    board.scale.setScalar(ROOM_WIDTH / Math.max(1, ctx.mapSize()));
+    board.position.set(c.x, 0, c.z);                // map centre under your feet
+    snapFeet();
+    roomScale = true;
+  }
+  function exitRoomScale() {
+    if (tableXf) { board.position.copy(tableXf.pos); board.quaternion.copy(tableXf.quat); board.scale.setScalar(tableXf.s); }
+    roomScale = false;
+    teleMarker.visible = false;
+  }
+  function toggleRoomScale() {
+    for (const h of hands) { if (board.parent === h.c) scene.attach(board); h.grabbing = false; h.follow = null; h.teleArm = false; }
+    two = null;
+    if (roomScale) exitRoomScale(); else enterRoomScale();
+    placed = true;
+    drawHud();
+  }
+  function teleportTo(h) {
+    const g = cmd.pickRay(rayFrom(h)).groundWorld;
+    if (!g) return;
+    const c = camPos();
+    board.position.x += c.x - g.x;
+    board.position.z += c.z - g.z;
+    snapFeet();
+    buzz(h, 0.5, 30);
+  }
+
+  // ------------------------------------------------------------ input events
   function onSelectStart(h) {
     if (!session) return;
-    if (tryHudPress(h)) return;
-    if (tryScreenGrab(h)) return;
+    const ui = uiUnderRay(h);
+    if (ui?.button) { pressButton(h, ui.button); return; }
+    if (ui) { grabPanel(h, ui.obj); return; }
     if (!placed) {
       if (reticle.visible) {
         const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
         reticle.matrix.decompose(p, q, sc);
         board.position.copy(p);
-        // face the board toward the viewer (yaw only)
-        const cam = renderer.xr.getCamera();
-        const camPos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
-        board.rotation.set(0, Math.atan2(camPos.x - p.x, camPos.z - p.z), 0);
+        const c = camPos();
+        board.rotation.set(0, Math.atan2(c.x - p.x, c.z - p.z), 0);   // face the board toward you (yaw only)
+        if (!hudMoved) hudNeedsPlacing = true;
       }
       placed = true;
       reticle.visible = false;
+      return;
+    }
+    if (roomScale) {
+      // a second trigger / pinch while the other hand is aiming or grabbing = two-hand world grab
+      const other = hands.find((o) => o !== h && (o.teleArm || o.grabbing));
+      if (other) {
+        if (other.teleArm) { other.teleArm = false; startGrab(other); }
+        startGrab(h);
+        return;
+      }
+      h.teleArm = true;            // teleport on release
       return;
     }
     if (cmd?.can()) {
@@ -185,49 +250,9 @@ export function setupXR(ctx) {
     startGrab(h);
   }
 
-  // ------------------------------------------------------------ board grabbing
-  // Tilt off: grabs only move, yaw and scale the board (it stays level, even mid-grab).
-  // Tilt on:  full 6DoF; the board keeps exactly the pose you leave it in.
-  let tilt = false;
-  const Y_UP = new THREE.Vector3(0, 1, 0);
-  const tq = new THREE.Quaternion(), tv = new THREE.Vector3();
-  const yawOf = (q) => { tv.set(0, 0, -1).applyQuaternion(q); return Math.atan2(-tv.x, -tv.z); };
-  const levelBoard = () => { const e = new THREE.Euler().setFromQuaternion(board.quaternion, "YXZ"); board.rotation.set(0, e.y, 0); };
-
-  function startSingle(h) {
-    if (tilt) { h.c.attach(board); return; }        // rigidly follow the hand
-    // level follow: remember where the board sits relative to the hand, in the hand's yaw frame
-    h.c.updateWorldMatrix(true, false);
-    const p0 = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
-    const yaw0 = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
-    h.follow = { off: board.position.clone().sub(p0).applyAxisAngle(Y_UP, -yaw0), boardYaw: board.rotation.y - yaw0 };
-  }
-  function updateSingle(h) {
-    h.c.updateWorldMatrix(true, false);
-    const p = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
-    const yaw = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
-    board.position.copy(p).add(h.follow.off.clone().applyAxisAngle(Y_UP, yaw));
-    board.rotation.set(0, h.follow.boardYaw + yaw, 0);
-  }
-  function stopSingle(h) {
-    h.follow = null;
-    if (board.parent === h.c) scene.attach(board);  // keeps the world pose exactly where it was let go
-  }
-
-  function startGrab(h) {
-    if (h.grabbing) return;
-    h.grabbing = true;
-    const others = hands.filter((o) => o !== h && o.grabbing);
-    if (others.length) { // second hand joined: switch to two-hand scale/rotate
-      stopSingle(others[0]);
-      two = startTwo(others[0], h);
-    } else {
-      startSingle(h);
-    }
-  }
-
   function onSelectEnd(h) {
-    if (endScreenGrab(h)) return;
+    if (releasePanel(h)) return;
+    if (h.teleArm) { h.teleArm = false; teleportTo(h); return; }
     if (h.cmdStart) {
       const start = h.cmdStart, end = cmd.pickRay(rayFrom(h));
       h.cmdStart = null; selBox.visible = false;
@@ -246,6 +271,63 @@ export function setupXR(ctx) {
     endGrab(h);
   }
 
+  // is the hand physically over the board (tabletop)? grip then grabs the board, not a panel behind it
+  function handOverBoard(h) {
+    if (roomScale) return true;
+    h.c.updateWorldMatrix(true, false);
+    const p = ctx.world.worldToLocal(new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld));
+    const half = ctx.mapSize() / 2 + 2;
+    const bp = ctx.world.worldToLocal(board.getWorldPosition(new THREE.Vector3()));
+    const sc = new THREE.Vector3().setFromMatrixScale(board.matrixWorld).x;
+    return Math.abs(p.x - bp.x) < half && Math.abs(p.z - bp.z) < half && (p.y - bp.y) * sc < 0.45;
+  }
+  function onSqueezeStart(h) {
+    if (!session) return;
+    if (placed && handOverBoard(h)) { h.teleArm = false; startGrab(h); return; }
+    const ui = uiUnderRay(h);
+    if (ui) { grabPanel(h, ui.obj); return; }
+    if (placed) { h.teleArm = false; startGrab(h); }
+  }
+  function onSqueezeEnd(h) {
+    if (releasePanel(h)) return;
+    endGrab(h);
+  }
+
+  // ------------------------------------------------------------ board grabbing
+  // Tilt off (and always in room scale): grabs only move, yaw and scale the board, so it stays level.
+  // Tilt on: full 6DoF; the board keeps exactly the pose you leave it in.
+  const Y_UP = new THREE.Vector3(0, 1, 0);
+  const tq = new THREE.Quaternion(), tv = new THREE.Vector3();
+  const useTilt = () => tilt && !roomScale;
+  const yawOf = (q) => { tv.set(0, 0, -1).applyQuaternion(q); return Math.atan2(-tv.x, -tv.z); };
+  const levelBoard = () => { const e = new THREE.Euler().setFromQuaternion(board.quaternion, "YXZ"); board.rotation.set(0, e.y, 0); };
+
+  function startSingle(h) {
+    if (useTilt()) { h.c.attach(board); return; }   // rigidly follow the hand
+    // level follow: remember where the board sits relative to the hand, in the hand's yaw frame
+    h.c.updateWorldMatrix(true, false);
+    const p0 = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
+    const yaw0 = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
+    h.follow = { off: board.position.clone().sub(p0).applyAxisAngle(Y_UP, -yaw0), boardYaw: board.rotation.y - yaw0 };
+  }
+  function updateSingle(h) {
+    h.c.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
+    const yaw = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
+    board.position.copy(p).add(h.follow.off.clone().applyAxisAngle(Y_UP, yaw));
+    board.rotation.set(0, h.follow.boardYaw + yaw, 0);
+  }
+  function stopSingle(h) {
+    h.follow = null;
+    if (board.parent === h.c) scene.attach(board);  // keeps the world pose exactly where it was let go
+  }
+  function startGrab(h) {
+    if (h.grabbing) return;
+    h.grabbing = true;
+    const others = hands.filter((o) => o !== h && o.grabbing);
+    if (others.length) { stopSingle(others[0]); two = startTwo(others[0], h); }  // second hand: scale/rotate
+    else startSingle(h);
+  }
   function endGrab(h) {
     if (!h.grabbing) return;
     h.grabbing = false;
@@ -256,7 +338,8 @@ export function setupXR(ctx) {
     } else {
       stopSingle(h);
     }
-    if (!tilt) levelBoard();
+    if (!useTilt()) levelBoard();
+    if (roomScale) snapFeet();
   }
 
   const pa = new THREE.Vector3(), pb = new THREE.Vector3();
@@ -276,10 +359,11 @@ export function setupXR(ctx) {
   }
   function updateTwo() {
     two.a.c.getWorldPosition(pa); two.b.c.getWorldPosition(pb);
-    const k = Math.min(20, Math.max(0.05, pa.distanceTo(pb) / Math.max(0.01, two.d0)));
+    const kMax = roomScale ? 40 : 20;
+    const k = Math.min(kMax, Math.max(0.05, pa.distanceTo(pb) / Math.max(0.01, two.d0)));
     const mid = pa.clone().add(pb).multiplyScalar(0.5);
     let delta;
-    if (tilt) {
+    if (useTilt()) {
       // full rotation: swing the hand-to-hand axis, plus the hands' average twist around it
       two.a.c.getWorldQuaternion(qa); two.b.c.getWorldQuaternion(qb);
       const axis1 = pb.clone().sub(pa).normalize();
@@ -300,6 +384,7 @@ export function setupXR(ctx) {
   }
 
   function setTilt(on) {
+    if (roomScale) return;                           // room scale is always level
     tilt = on;
     // switching off mid-grab: drop rigid attachment and continue level
     for (const h of hands) if (h.grabbing && !two && board.parent === h.c) { stopSingle(h); startSingle(h); }
@@ -307,24 +392,44 @@ export function setupXR(ctx) {
     drawHud();
   }
 
-  // ------------------------------------------------------------ in-headset HUD
+  // ------------------------------------------------------------ info panel (lives in the room, not on the board)
+  const HUD_H = 320;
   const canvas = document.createElement("canvas");
-  canvas.width = 1024; canvas.height = 320;
+  canvas.width = 1024; canvas.height = HUD_H;
   const g2d = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.125),
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4 * HUD_H / 1024),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
   hud.renderOrder = 10;
   hud.visible = false;
   scene.add(hud);
-  let hudAt = 0;
+  let hudAt = 0, hudNeedsPlacing = false, hudMoved = false, hoverKey = null;
+
+  const HUD_BUTTONS = [
+    { id: "tilt", x: 724, y: 236, w: 268, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
+      label: () => roomScale ? "Tilt (tabletop only)" : `Tilt: ${tilt ? "on" : "off"}`, press: () => setTilt(!tilt) },
+    { id: "room", x: 436, y: 236, w: 268, h: 64, on: () => roomScale,
+      label: () => roomScale ? "Back to tabletop" : "Room scale", press: () => toggleRoomScale() },
+  ];
+
+  // first placement: just past the far edge of the board, facing you; after that it stays put
+  function placeHud() {
+    board.updateWorldMatrix(true, false);
+    const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+    board.matrixWorld.decompose(wp, wq, ws);
+    const size = ctx.mapSize() * ws.x;
+    hud.position.set(0, 0.16, -size * 0.5 - 0.06).applyQuaternion(wq).add(wp);
+    const c = camPos();
+    hud.lookAt(c.x, hud.position.y, c.z);
+    hudNeedsPlacing = false;
+  }
 
   function drawHud() {
     const info = ctx.hudInfo();
-    g2d.clearRect(0, 0, 1024, 320);
-    g2d.fillStyle = "rgba(12,15,22,0.82)";
-    g2d.beginPath(); g2d.roundRect(0, 0, 1024, 320, 28); g2d.fill();
+    g2d.clearRect(0, 0, 1024, HUD_H);
+    g2d.fillStyle = "rgba(12,15,22,0.86)";
+    g2d.beginPath(); g2d.roundRect(0, 0, 1024, HUD_H, 28); g2d.fill();
     g2d.fillStyle = "#d8dde6"; g2d.font = "600 44px system-ui, sans-serif";
     g2d.fillText(info.map || "Waiting for bridge…", 32, 64);
     g2d.font = "600 64px system-ui, sans-serif"; g2d.textAlign = "right";
@@ -336,42 +441,32 @@ export function setupXR(ctx) {
       g2d.fillStyle = "#d8dde6"; g2d.fillText(`${p.name} · ${p.race}`, 76, y);
       g2d.fillStyle = "#8b95a7"; g2d.textAlign = "right"; g2d.fillText(`${p.units} units · ${p.structs} bldg`, 992, y); g2d.textAlign = "left";
     });
-    // buttons (point at them and pull the trigger / pinch)
+    g2d.fillStyle = "#6b7588"; g2d.font = "24px system-ui, sans-serif";
+    g2d.fillText("point + trigger / pinch · grab the panel to move it", 32, 278);
     for (const b of HUD_BUTTONS) {
-      const on = b.on();
-      g2d.fillStyle = on ? "#2f4a7a" : "#1b2130"; g2d.strokeStyle = on ? "#4a6db0" : "#2c3446"; g2d.lineWidth = 3;
+      const on = b.on(), dis = b.disabled?.(), hover = hoverKey === b.id && !dis;
+      g2d.fillStyle = dis ? "#141922" : on ? (hover ? "#3d63a3" : "#2f4a7a") : (hover ? "#2a3550" : "#1b2130");
+      g2d.strokeStyle = dis ? "#222936" : hover ? "#9cc2ff" : on ? "#4a6db0" : "#2c3446";
+      g2d.lineWidth = hover ? 5 : 3;
       g2d.beginPath(); g2d.roundRect(b.x, b.y, b.w, b.h, 18); g2d.fill(); g2d.stroke();
-      g2d.fillStyle = "#d8dde6"; g2d.font = "600 32px system-ui, sans-serif"; g2d.textAlign = "center";
-      g2d.fillText(b.label(), b.x + b.w / 2, b.y + b.h / 2 + 11); g2d.textAlign = "left";
+      g2d.fillStyle = dis ? "#5d6577" : "#eef2f8"; g2d.font = `600 ${b.label().length > 14 ? 26 : 32}px system-ui, sans-serif`; g2d.textAlign = "center";
+      g2d.fillText(b.label(), b.x + b.w / 2, b.y + b.h / 2 + 10); g2d.textAlign = "left";
     }
     tex.needsUpdate = true;
   }
 
-  const HUD_BUTTONS = [
-    { x: 724, y: 236, w: 268, h: 64, on: () => tilt, label: () => `Tilt: ${tilt ? "on" : "off"}`, press: () => setTilt(!tilt) },
-    { x: 436, y: 236, w: 268, h: 64, on: () => roomScale, label: () => roomScale ? "Tabletop" : "Room scale", press: () => { toggleRoomScale(); drawHud(); } },
-  ];
-  // returns true if the ray pressed a HUD button
-  function tryHudPress(h) {
-    if (!hud.visible) return false;
-    const hit = rayFrom(h).intersectObject(hud, false)[0];
-    if (!hit?.uv) return false;
-    const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * 320;
-    const b = HUD_BUTTONS.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-    if (!b) return true;  // a press on the panel itself does nothing (and doesn't fall through to the board)
-    b.press();
-    buzz(h, 0.4, 25);
-    return true;
-  }
-
   // ------------------------------------------------------------ per frame
-  const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
   const prevButtons = new Map();
   function pressed(src, idx) {
     const b = src.gamepad?.buttons?.[idx]?.pressed || false;
     const key = src.handedness + idx, was = prevButtons.get(key) || false;
     prevButtons.set(key, b);
     return b && !was;
+  }
+  function showRay(h, dist, color) {
+    h.ray.visible = true;
+    h.ray.scale.z = Math.max(0.05, Math.min(roomScale ? 30 : 3, dist));
+    h.ray.material.color.setHex(color);
   }
 
   function update(frame) {
@@ -380,22 +475,23 @@ export function setupXR(ctx) {
       const hits = frame.getHitTestResults(hitSource);
       const ref = renderer.xr.getReferenceSpace();
       if (hits.length) {
-        const pose = hits[0].getPose(ref);
-        reticle.matrix.fromArray(pose.transform.matrix);
+        reticle.matrix.fromArray(hits[0].getPose(ref).transform.matrix);
         reticle.visible = true;
       } else reticle.visible = false;
     }
+    if (hudNeedsPlacing) placeHud();
     if (two) updateTwo();
     else for (const h of hands) if (h.grabbing && h.follow) updateSingle(h);
+    if (roomScale && (two || hands.some((h) => h.grabbing))) snapFeet();
+
     for (const src of session.inputSources) {
       if (!src.gamepad) continue;
       const right = src.handedness === "right";
       if (pressed(src, 4)) { if (right && cmd?.can()) cmd.selectArmy(); else if (!right) ctx.send({ cmd: "pause" }); }  // A / X
       if (pressed(src, 5)) { if (right && cmd?.can()) ctx.selected.clear(); else if (!right) ctx.cycleSpeed(); }       // B / Y
-      if (pressed(src, 3)) { if (right) toggleRoomScale(); else { placed = false; if (roomScale) toggleRoomScale(); } }  // stick clicks
+      if (pressed(src, 3)) { if (right) toggleRoomScale(); else { if (roomScale) toggleRoomScale(); placed = false; } }  // stick clicks
       // resizing the screen panel while holding it: stick up = bigger
-      const holding = hands.find((h) => h.screenGrab && h.source === src);
-      if (holding) {
+      if (hands.some((h) => h.panel === screen?.panel && h.source === src)) {
         const ay = src.gamepad.axes?.[3] || 0;
         if (Math.abs(ay) > 0.2) screen.resize(1 - ay * 0.02);
       }
@@ -406,13 +502,35 @@ export function setupXR(ctx) {
         prevButtons.set(key, dir);
       }
     }
+
+    // rays, hover and the teleport marker
+    let hover = null, teleHand = null, teleAt = null;
     for (const h of hands) {
-      if (!h.source || h.source.hand || !placed) continue;
+      if (!h.source) { h.ray.visible = false; continue; }
+      const isHand = !!h.source.hand;
+      if (h.panel || h.grabbing) { h.ray.visible = !isHand; h.ray.scale.z = 0.3; h.ray.material.color.setHex(0xffffff); continue; }
+      const ui = placed || hud.visible ? uiUnderRay(h) : null;
+      if (ui) {
+        if (ui.button && !hover) hover = ui.button.id;
+        showRay(h, ui.dist, ui.button ? (ui.button.disabled?.() ? 0x6b7588 : 0x9cc2ff) : 0xd8dde6);
+        continue;
+      }
+      if (!placed) { h.ray.visible = !isHand; h.ray.scale.z = 0.6; h.ray.material.color.setHex(0xffffff); continue; }
+      if (roomScale) {
+        const g = cmd.pickRay(rayFrom(h)).groundWorld;
+        if (g) {
+          showRay(h, g.distanceTo(raycaster.ray.origin), h.teleArm ? 0x7cf0ff : 0x5aa8b8);
+          // one marker: the hand that's aiming wins, else the right hand
+          if (!teleHand || h.teleArm || (h.source.handedness === "right" && !teleHand.teleArm)) { teleHand = h; teleAt = g; }
+        } else { h.ray.visible = !isHand; h.ray.scale.z = 0.6; h.ray.material.color.setHex(0xffffff); }
+        continue;
+      }
+      // tabletop: command feedback (controllers only; hands stay ray-less unless over UI)
+      if (isHand) { h.ray.visible = false; continue; }
       const pick = cmd?.can() ? cmd.pickRay(rayFrom(h)) : null;
       const hitWorld = pick?.unit ? null : pick?.groundWorld;
-      const dist = hitWorld ? hitWorld.distanceTo(raycaster.ray.origin) : 0.6;
-      h.ray.scale.z = Math.max(0.05, Math.min(3, dist));
-      h.ray.material.color.setHex(!pick ? 0xffffff : pick.unit ? (cmd.mine(pick.unit) ? 0x45e27a : 0xff5a52) : 0xbfd7ff);
+      showRay(h, hitWorld ? hitWorld.distanceTo(raycaster.ray.origin) : 0.6,
+        !pick ? 0xffffff : pick.unit ? (cmd.mine(pick.unit) ? 0x45e27a : 0xff5a52) : 0xbfd7ff);
       if (h.cmdStart?.ground && pick?.ground) {
         const a = h.cmdStart.ground, b = pick.ground;
         const lp = ctx.world.worldToLocal(h.cmdStart.groundWorld.clone());
@@ -421,29 +539,19 @@ export function setupXR(ctx) {
         selBox.visible = Math.hypot(a[0] - b[0], a[1] - b[1]) > 3;
       }
     }
-    if (roomScale) {
-      // standing inside the map: the HUD drifts along about a metre ahead, a little below eye level
-      const cam = renderer.xr.getCamera();
-      wp.setFromMatrixPosition(cam.matrixWorld);
-      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(wq.setFromRotationMatrix(cam.matrixWorld));
-      fwd.y = 0; fwd.normalize();
-      const goal = wp.clone().addScaledVector(fwd, 1.1); goal.y = wp.y - 0.45;
-      hud.position.lerp(goal, 0.05);
-      hud.lookAt(wp.x, hud.position.y, wp.z);
-      hud.scale.setScalar(1);
-    } else {
-      // HUD floats just past the far edge of the board, facing the viewer
-      board.updateWorldMatrix(true, false);
-      board.matrixWorld.decompose(wp, wq, ws);
-      const size = ctx.mapSize() * ws.x;
-      hud.position.set(0, 0.14, -size * 0.5 - 0.06).applyQuaternion(wq).add(wp);
-      hud.quaternion.copy(wq);
-      hud.scale.setScalar(Math.max(0.6, Math.min(2.5, size / 0.9)));
+    teleMarker.visible = !!teleAt;
+    if (teleAt) {
+      teleMarker.position.copy(teleAt).y += 0.01;
+      const s = teleHand.teleArm ? 1.15 : 1;
+      teleMarker.scale.setScalar(s);
+      teleMarker.children.forEach((m) => (m.material.opacity = teleHand.teleArm ? 1 : 0.55));
     }
+
     const now = performance.now();
-    if (now - hudAt > 250) { drawHud(); hudAt = now; }
+    if (hover !== hoverKey || now - hudAt > 250) { hoverKey = hover; drawHud(); hudAt = now; }
   }
 
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
-           get presenting() { return !!session; }, get placed() { return placed; }, hands };
+           get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
+           get teleVisible() { return teleMarker.visible; }, hands, hud };
 }
