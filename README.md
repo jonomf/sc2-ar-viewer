@@ -32,7 +32,8 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 4. Tap **Enter MR**. Look at a table: a blue ring follows the surface. Pull the trigger (or pinch) to put the board there.
 
 Headset controls:
-- **Moving the board:** squeeze the grip (or pinch while pointing off the board) to grab and move it. Grab with both hands to scale and rotate it. Click a thumbstick to place it again.
+- **Moving the board:** squeeze the grip (or pinch while pointing off the board) to grab and move it. Grab with both hands to scale and rotate it. Left stick click places it again.
+- **Tilt** (button on the floating info panel; point at it and pull the trigger): off keeps the board level, so grabs only move, turn and scale it. On gives full 6DoF, and the board stays in whatever pose you leave it. Switching tilt off levels the board again.
 - **Replay playback:** X pauses or plays, Y cycles speed, and pushing the left stick ←/→ seeks 30 s.
 - **Commanding (demo/live):** point at the board and pull the trigger or pinch:
   - tap one of your units to select it

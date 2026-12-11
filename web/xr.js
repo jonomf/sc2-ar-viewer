@@ -7,7 +7,9 @@
 //       tap your unit: select it · drag across the ground: box-select · tap ground or enemy: move / attack
 //       right A: select army · right B: clear selection
 //   - Left X: pause or play · left Y: cycle speed · left stick ←/→: seek 30 s · left stick click: place again
-//   - Right stick click: room scale (stand inside the map) ⇄ tabletop
+//   - Right stick click: room scale (stand inside the map) ⇄ tabletop (also a button on the info panel)
+//   - "Tilt" button on the info panel: off = grabs only move/yaw/scale the board (stays level);
+//     on = full 6DoF, and the board stays in whatever pose you leave it
 //   - PC screen panel (when cast.html is sharing): point + trigger/grip/pinch to grab and move it;
 //     while holding it, push either stick up/down to resize; it turns to face you when let go
 import * as THREE from "three";
@@ -154,10 +156,13 @@ export function setupXR(ctx) {
     }
     roomScale = !roomScale;
     placed = true;
+    if (!tilt) levelBoard();
+    drawHud();
   }
 
   function onSelectStart(h) {
     if (!session) return;
+    if (tryHudPress(h)) return;
     if (tryScreenGrab(h)) return;
     if (!placed) {
       if (reticle.visible) {
@@ -180,15 +185,44 @@ export function setupXR(ctx) {
     startGrab(h);
   }
 
+  // ------------------------------------------------------------ board grabbing
+  // Tilt off: grabs only move, yaw and scale the board (it stays level, even mid-grab).
+  // Tilt on:  full 6DoF; the board keeps exactly the pose you leave it in.
+  let tilt = false;
+  const Y_UP = new THREE.Vector3(0, 1, 0);
+  const tq = new THREE.Quaternion(), tv = new THREE.Vector3();
+  const yawOf = (q) => { tv.set(0, 0, -1).applyQuaternion(q); return Math.atan2(-tv.x, -tv.z); };
+  const levelBoard = () => { const e = new THREE.Euler().setFromQuaternion(board.quaternion, "YXZ"); board.rotation.set(0, e.y, 0); };
+
+  function startSingle(h) {
+    if (tilt) { h.c.attach(board); return; }        // rigidly follow the hand
+    // level follow: remember where the board sits relative to the hand, in the hand's yaw frame
+    h.c.updateWorldMatrix(true, false);
+    const p0 = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
+    const yaw0 = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
+    h.follow = { off: board.position.clone().sub(p0).applyAxisAngle(Y_UP, -yaw0), boardYaw: board.rotation.y - yaw0 };
+  }
+  function updateSingle(h) {
+    h.c.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3().setFromMatrixPosition(h.c.matrixWorld);
+    const yaw = yawOf(tq.setFromRotationMatrix(h.c.matrixWorld));
+    board.position.copy(p).add(h.follow.off.clone().applyAxisAngle(Y_UP, yaw));
+    board.rotation.set(0, h.follow.boardYaw + yaw, 0);
+  }
+  function stopSingle(h) {
+    h.follow = null;
+    if (board.parent === h.c) scene.attach(board);  // keeps the world pose exactly where it was let go
+  }
+
   function startGrab(h) {
     if (h.grabbing) return;
     h.grabbing = true;
     const others = hands.filter((o) => o !== h && o.grabbing);
     if (others.length) { // second hand joined: switch to two-hand scale/rotate
-      if (board.parent !== scene) scene.attach(board);
+      stopSingle(others[0]);
       two = startTwo(others[0], h);
     } else {
-      h.c.attach(board);
+      startSingle(h);
     }
   }
 
@@ -218,40 +252,68 @@ export function setupXR(ctx) {
     if (two) {
       two = null;
       const other = hands.find((o) => o.grabbing);
-      if (other) other.c.attach(board); else scene.attach(board);
-    } else if (board.parent === h.c) {
-      scene.attach(board);
+      if (other) startSingle(other);                 // the remaining hand carries on alone
+    } else {
+      stopSingle(h);
     }
-    // keep the board level after one-hand moves
-    const e = new THREE.Euler().setFromQuaternion(board.quaternion, "YXZ");
-    board.rotation.set(0, e.y, 0);
+    if (!tilt) levelBoard();
   }
 
   const pa = new THREE.Vector3(), pb = new THREE.Vector3();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   function startTwo(a, b) {
     a.c.getWorldPosition(pa); b.c.getWorldPosition(pb);
+    a.c.getWorldQuaternion(qa); b.c.getWorldQuaternion(qb);
     return { a, b, d0: pa.distanceTo(pb), s0: board.scale.x, yaw0: Math.atan2(pb.x - pa.x, pb.z - pa.z),
-      mid0: pa.clone().add(pb).multiplyScalar(0.5), pos0: board.position.clone(), rot0: board.rotation.y };
+      axis0: pb.clone().sub(pa).normalize(), qa0: qa.clone(), qb0: qb.clone(),
+      mid0: pa.clone().add(pb).multiplyScalar(0.5), pos0: board.position.clone(), quat0: board.quaternion.clone() };
+  }
+  // twist of quaternion q about a unit axis (swing-twist decomposition)
+  function twistAbout(q, axis) {
+    const d = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+    const t = new THREE.Quaternion(axis.x * d, axis.y * d, axis.z * d, q.w);
+    return t.lengthSq() < 1e-9 ? new THREE.Quaternion() : t.normalize();
   }
   function updateTwo() {
     two.a.c.getWorldPosition(pa); two.b.c.getWorldPosition(pb);
     const k = Math.min(20, Math.max(0.05, pa.distanceTo(pb) / Math.max(0.01, two.d0)));
-    const dyaw = Math.atan2(pb.x - pa.x, pb.z - pa.z) - two.yaw0;
     const mid = pa.clone().add(pb).multiplyScalar(0.5);
+    let delta;
+    if (tilt) {
+      // full rotation: swing the hand-to-hand axis, plus the hands' average twist around it
+      two.a.c.getWorldQuaternion(qa); two.b.c.getWorldQuaternion(qb);
+      const axis1 = pb.clone().sub(pa).normalize();
+      const swing = new THREE.Quaternion().setFromUnitVectors(two.axis0, axis1);
+      const da = qa.clone().multiply(two.qa0.clone().invert());
+      const db = qb.clone().multiply(two.qb0.clone().invert());
+      const avg = da.clone().slerp(db, 0.5);
+      const twist = twistAbout(swing.clone().invert().multiply(avg), two.axis0);
+      delta = swing.multiply(twist);
+    } else {
+      delta = new THREE.Quaternion().setFromAxisAngle(Y_UP, Math.atan2(pb.x - pa.x, pb.z - pa.z) - two.yaw0);
+    }
     // scale + rotate about the starting midpoint, then follow the midpoint
-    const off = two.pos0.clone().sub(two.mid0).multiplyScalar(k).applyAxisAngle(new THREE.Vector3(0, 1, 0), dyaw);
+    const off = two.pos0.clone().sub(two.mid0).multiplyScalar(k).applyQuaternion(delta);
     board.position.copy(mid).add(off);
     board.scale.setScalar(two.s0 * k);
-    board.rotation.set(0, two.rot0 + dyaw, 0);
+    board.quaternion.copy(delta).multiply(two.quat0);
+  }
+
+  function setTilt(on) {
+    tilt = on;
+    // switching off mid-grab: drop rigid attachment and continue level
+    for (const h of hands) if (h.grabbing && !two && board.parent === h.c) { stopSingle(h); startSingle(h); }
+    if (!tilt) levelBoard();
+    drawHud();
   }
 
   // ------------------------------------------------------------ in-headset HUD
   const canvas = document.createElement("canvas");
-  canvas.width = 1024; canvas.height = 256;
+  canvas.width = 1024; canvas.height = 320;
   const g2d = canvas.getContext("2d");
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1),
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.125),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
   hud.renderOrder = 10;
   hud.visible = false;
@@ -260,9 +322,9 @@ export function setupXR(ctx) {
 
   function drawHud() {
     const info = ctx.hudInfo();
-    g2d.clearRect(0, 0, 1024, 256);
+    g2d.clearRect(0, 0, 1024, 320);
     g2d.fillStyle = "rgba(12,15,22,0.82)";
-    g2d.beginPath(); g2d.roundRect(0, 0, 1024, 256, 28); g2d.fill();
+    g2d.beginPath(); g2d.roundRect(0, 0, 1024, 320, 28); g2d.fill();
     g2d.fillStyle = "#d8dde6"; g2d.font = "600 44px system-ui, sans-serif";
     g2d.fillText(info.map || "Waiting for bridge…", 32, 64);
     g2d.font = "600 64px system-ui, sans-serif"; g2d.textAlign = "right";
@@ -274,7 +336,32 @@ export function setupXR(ctx) {
       g2d.fillStyle = "#d8dde6"; g2d.fillText(`${p.name} · ${p.race}`, 76, y);
       g2d.fillStyle = "#8b95a7"; g2d.textAlign = "right"; g2d.fillText(`${p.units} units · ${p.structs} bldg`, 992, y); g2d.textAlign = "left";
     });
+    // buttons (point at them and pull the trigger / pinch)
+    for (const b of HUD_BUTTONS) {
+      const on = b.on();
+      g2d.fillStyle = on ? "#2f4a7a" : "#1b2130"; g2d.strokeStyle = on ? "#4a6db0" : "#2c3446"; g2d.lineWidth = 3;
+      g2d.beginPath(); g2d.roundRect(b.x, b.y, b.w, b.h, 18); g2d.fill(); g2d.stroke();
+      g2d.fillStyle = "#d8dde6"; g2d.font = "600 32px system-ui, sans-serif"; g2d.textAlign = "center";
+      g2d.fillText(b.label(), b.x + b.w / 2, b.y + b.h / 2 + 11); g2d.textAlign = "left";
+    }
     tex.needsUpdate = true;
+  }
+
+  const HUD_BUTTONS = [
+    { x: 724, y: 236, w: 268, h: 64, on: () => tilt, label: () => `Tilt: ${tilt ? "on" : "off"}`, press: () => setTilt(!tilt) },
+    { x: 436, y: 236, w: 268, h: 64, on: () => roomScale, label: () => roomScale ? "Tabletop" : "Room scale", press: () => { toggleRoomScale(); drawHud(); } },
+  ];
+  // returns true if the ray pressed a HUD button
+  function tryHudPress(h) {
+    if (!hud.visible) return false;
+    const hit = rayFrom(h).intersectObject(hud, false)[0];
+    if (!hit?.uv) return false;
+    const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * 320;
+    const b = HUD_BUTTONS.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    if (!b) return true;  // a press on the panel itself does nothing (and doesn't fall through to the board)
+    b.press();
+    buzz(h, 0.4, 25);
+    return true;
   }
 
   // ------------------------------------------------------------ per frame
@@ -299,6 +386,7 @@ export function setupXR(ctx) {
       } else reticle.visible = false;
     }
     if (two) updateTwo();
+    else for (const h of hands) if (h.grabbing && h.follow) updateSingle(h);
     for (const src of session.inputSources) {
       if (!src.gamepad) continue;
       const right = src.handedness === "right";
@@ -356,6 +444,6 @@ export function setupXR(ctx) {
     if (now - hudAt > 250) { drawHud(); hudAt = now; }
   }
 
-  return { update, toggleRoomScale, get roomScale() { return roomScale; },
+  return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, hands };
 }
