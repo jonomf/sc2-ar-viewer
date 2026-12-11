@@ -14,6 +14,7 @@ The contents of `control.json` set what plays:
 | `{"args": []}` | The newest replay in Documents\StarCraft II (default) |
 | `{"args": ["C:\\path\\game.SC2Replay"]}` | A specific replay |
 | `{"args": ["--demo"]}` | Fake data with units you can command; SC2 isn't needed |
+| `{"args": ["--demo", "--demo-replay"]}` | Demo that pretends to be a replay, to try the timeline and replay picker |
 | `{"args": ["--live"]}` | A live game vs the built-in AI. **Not working yet** (see below) |
 
 Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run the bridge directly: `python bridge.py --help`.
@@ -35,6 +36,7 @@ Headset controls:
 - **Panels** (the info panel and the PC screen) stay where you put them in the room. They don't move with the board. Point at a button; it highlights under the ray, and the trigger or a pinch presses it. To move a panel, point at its background and trigger, grip or pinch to grab it. It turns to face you when you let go.
 - **Tabletop:** grip grabs the board (or pinch while pointing off the board); two hands scale and turn it. Left stick click places it again.
   - **Tilt** (info panel button): off keeps the board level, so grabs only move, turn and scale it. On gives full 6DoF, and the board stays in whatever pose you leave it. Switching tilt off levels it again.
+- **Timeline & replays** (info panel, replays only): ▶/❚❚ pauses. Point at the timeline to preview a time, and hold the trigger and drag to scrub. Letting go seeks there (seeking back restarts the replay and fast-forwards, so it takes a few seconds). **Replays…** opens a paged list under the panel; tap one to load it.
 - **Room scale** (right stick click or the info panel button): you stand inside the map. It's always level, and tilt is unavailable.
   - Point at the ground: a ray and ring show where you'd land. Pull the trigger or pinch to teleport there.
   - Grip (or both triggers / both pinches) grabs the world: pull to move, use two hands to turn and to scale yourself up or down. Your feet stay on the terrain.

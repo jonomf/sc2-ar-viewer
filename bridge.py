@@ -643,7 +643,13 @@ async def run_demo(hub, args):
     types = {18: ["CommandCenter", 1], 45: ["SCV", 0], 48: ["Marine", 0], 35: ["VikingFighter", 0],
              59: ["Nexus", 1], 84: ["Probe", 0], 73: ["Zealot", 0], 80: ["VoidRay", 0],
              341: ["MineralField", 1], 342: ["VespeneGeyser", 1]}
-    await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "demo", "duration": 0, "you": 1,
+    fake_replay = getattr(args, "demo_replay", False)
+    if fake_replay:  # pretend to be a replay so the timeline / replay picker can be exercised without SC2
+        fake_list = [{"path": f"C:\\demo\\Demo Plateau ({n}).SC2Replay", "name": f"Demo Plateau ({n})", "kb": 40 + n} for n in range(30, 0, -1)]
+        await hub.broadcast({"type": "replays", "replays": fake_list}, cache=True)
+    await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "replay" if fake_replay else "demo",
+                         "duration": int(LOOPS_PER_SEC * 600) if fake_replay else 0, "you": None if fake_replay else 1,
+                         "replay": "Demo Plateau (30).SC2Replay" if fake_replay else None,
                          "players": [{"id": 1, "name": "Red (demo)", "race": "Terran"},
                                      {"id": 2, "name": "Blue (demo)", "race": "Protoss"}]}, cache=True)
     await hub.broadcast({"type": "types", "types": types}, cache=True)
@@ -674,6 +680,17 @@ async def run_demo(hub, args):
     last = {}  # id -> (x, y) last sent position
     by_id = {m["id"]: m for m in movers}
     while True:
+        if hub.seek_request is not None:
+            loop, hub.seek_request = hub.seek_request, None
+            log(f"demo seek -> loop {loop}")
+        if hub.load_request:
+            name = os.path.basename(hub.load_request)
+            log(f"demo load -> {name}")
+            hub.load_request = None
+            hub.cached.pop("meta", None)
+            await hub.broadcast({"type": "meta", "map": "Demo Plateau", "source": "replay", "duration": int(LOOPS_PER_SEC * 600),
+                                 "replay": name, "players": [{"id": 1, "name": "Red (demo)", "race": "Terran"},
+                                                             {"id": 2, "name": "Blue (demo)", "race": "Protoss"}]}, cache=True)
         if hub.restart_requested:
             hub.restart_requested = False
             loop = 0
@@ -743,6 +760,7 @@ async def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("replay", nargs="?", help="path to a .SC2Replay (default: newest in Documents)")
     ap.add_argument("--demo", action="store_true", help="fake data, no SC2 needed")
+    ap.add_argument("--demo-replay", action="store_true", help="with --demo: pretend to be a replay (timeline + replay list)")
     ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
     ap.add_argument("--map", default="Acropolis LE", help="live: Battle.net map name or path to a .SC2Map")
     ap.add_argument("--race", default="zerg", help="live: your race")

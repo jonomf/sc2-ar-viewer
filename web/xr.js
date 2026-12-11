@@ -15,6 +15,8 @@
 //       point + trigger / pinch: teleport to the ring on the ground
 //       grip (or both triggers / both pinches): grab the world and pull to move; two hands to turn and
 //       scale yourself. Your feet stay on the terrain.
+//   - Info panel: play/pause, drag the timeline to seek (replays), "Replays…" opens a paged list (tap one to load),
+//     Room scale and Tilt buttons
 //   - Left X: pause or play · left Y: cycle speed · left stick ←/→: seek 30 s · left stick click: place again
 import * as THREE from "three";
 
@@ -95,7 +97,7 @@ export function setupXR(ctx) {
     scene.add(c);
     const h = { c, ray, grabbing: false, source: null };
     c.addEventListener("connected", (e) => { h.source = e.data; });
-    c.addEventListener("disconnected", () => { h.source = null; h.grabbing = false; h.teleArm = false; releasePanel(h); });
+    c.addEventListener("disconnected", () => { h.source = null; h.grabbing = false; h.teleArm = false; h.scrub = false; scrubLoop = null; releasePanel(h); });
     c.addEventListener("selectstart", () => onSelectStart(h));
     c.addEventListener("selectend", () => onSelectEnd(h));
     c.addEventListener("squeezestart", () => onSqueezeStart(h));
@@ -128,8 +130,8 @@ export function setupXR(ctx) {
   }
 
   function onEnd() {
-    for (const h of hands) { releasePanel(h); h.teleArm = false; if (board.parent === h.c) scene.attach(board); h.grabbing = false; h.follow = null; }
-    two = null; roomScale = false;
+    for (const h of hands) { releasePanel(h); h.teleArm = false; h.scrub = false; if (board.parent === h.c) scene.attach(board); h.grabbing = false; h.follow = null; }
+    two = null; roomScale = false; scrubLoop = null; list.mesh.visible = false;
     session = null; hitSource = null; reticle.visible = false; hud.visible = false; teleMarker.visible = false;
     board.position.copy(saved.pos); board.quaternion.copy(saved.quat); board.scale.copy(saved.scale);
     scene.background = saved.bg;
@@ -141,17 +143,19 @@ export function setupXR(ctx) {
   function uiUnderRay(h) {
     const r = rayFrom(h);
     let best = null;
-    if (hud.visible) {
-      const hit = r.intersectObject(hud, false)[0];
-      if (hit) {
-        const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * HUD_H;
-        const button = HUD_BUTTONS.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null;
-        best = { obj: hud, button, dist: hit.distance, point: hit.point };
-      }
-    }
+    const test = (panel, els, prefix) => {
+      if (!panel.mesh.visible || !hud.visible) return;
+      const hit = r.intersectObject(panel.mesh, false)[0];
+      if (!hit || (best && hit.distance >= best.dist)) return;
+      const x = hit.uv.x * HUD_W, y = (1 - hit.uv.y) * panel.h;
+      const el = els.find((e) => x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h) || null;
+      best = { obj: hud, el, key: el ? prefix + el.id : null, x, y, dist: hit.distance, point: hit.point };
+    };
+    test(main, HUD_EL, "hud:");
+    test(list, list.mesh.visible ? listEls() : [], "list:");
     if (screen?.panel.visible) {
       const hit = r.intersectObject(screen.picture, false)[0];
-      if (hit && (!best || hit.distance < best.dist)) best = { obj: screen.panel, button: null, dist: hit.distance, point: hit.point };
+      if (hit && (!best || hit.distance < best.dist)) best = { obj: screen.panel, el: null, key: null, dist: hit.distance, point: hit.point };
     }
     return best;
   }
@@ -168,11 +172,13 @@ export function setupXR(ctx) {
     obj.lookAt(camPos());          // face you, wherever you left it
     return true;
   }
-  function pressButton(h, b) {
-    if (b.disabled?.()) { buzz(h, 0.1, 15); return; }
-    b.press();
+  function pressElement(h, ui) {
+    const el = ui.el;
+    if (el.disabled?.()) { buzz(h, 0.1, 15); return; }
+    if (el.kind === "track") { h.scrub = true; scrubLoop = trackLoop(ui.x); drawHud(); buzz(h, 0.2, 15); return; }
+    el.press();
     buzz(h, 0.4, 25);
-    drawHud();
+    drawHud(); drawList();
   }
 
   // ------------------------------------------------------------ room scale
@@ -217,7 +223,7 @@ export function setupXR(ctx) {
   function onSelectStart(h) {
     if (!session) return;
     const ui = uiUnderRay(h);
-    if (ui?.button) { pressButton(h, ui.button); return; }
+    if (ui?.el) { pressElement(h, ui); return; }
     if (ui) { grabPanel(h, ui.obj); return; }
     if (!placed) {
       if (reticle.visible) {
@@ -251,6 +257,7 @@ export function setupXR(ctx) {
   }
 
   function onSelectEnd(h) {
+    if (h.scrub) { h.scrub = false; if (scrubLoop != null) ctx.seekTo(scrubLoop); scrubLoop = null; drawHud(); return; }
     if (releasePanel(h)) return;
     if (h.teleArm) { h.teleArm = false; teleportTo(h); return; }
     if (h.cmdStart) {
@@ -393,25 +400,68 @@ export function setupXR(ctx) {
   }
 
   // ------------------------------------------------------------ info panel (lives in the room, not on the board)
-  const HUD_H = 320;
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024; canvas.height = HUD_H;
-  const g2d = canvas.getContext("2d");
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4 * HUD_H / 1024),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
-  hud.renderOrder = 10;
+  const HUD_W = 1024, HUD_H = 460, HUD_M = 0.42;          // canvas px, and metres wide
+  const LIST_H = 660, LIST_PER = 8;
+  const mkPanel = (h) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = HUD_W; canvas.height = h;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(HUD_M, HUD_M * h / HUD_W),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
+    mesh.renderOrder = 10;
+    return { canvas, g: canvas.getContext("2d"), tex, mesh, h };
+  };
+  const main = mkPanel(HUD_H), list = mkPanel(LIST_H);
+  const hud = main.mesh;
   hud.visible = false;
   scene.add(hud);
-  let hudAt = 0, hudNeedsPlacing = false, hudMoved = false, hoverKey = null;
+  // the replay list hangs just under the info panel and moves with it
+  list.mesh.position.y = -(HUD_M * HUD_H / HUD_W) / 2 - (HUD_M * LIST_H / HUD_W) / 2 - 0.008;
+  list.mesh.renderOrder = 11;
+  list.mesh.visible = false;
+  hud.add(list.mesh);
+  let hudAt = 0, hudNeedsPlacing = false, hudMoved = false;
+  let hoverKey = null, hoverX = null, listPage = 0, scrubLoop = null;
 
-  const HUD_BUTTONS = [
-    { id: "tilt", x: 724, y: 236, w: 268, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
-      label: () => roomScale ? "Tilt (tabletop only)" : `Tilt: ${tilt ? "on" : "off"}`, press: () => setTilt(!tilt) },
-    { id: "room", x: 436, y: 236, w: 268, h: 64, on: () => roomScale,
-      label: () => roomScale ? "Back to tabletop" : "Room scale", press: () => toggleRoomScale() },
+  const info = () => ctx.hudInfo();
+  const canSeek = () => { const i = info(); return i.source === "replay" && i.duration > 0; };
+  const fmt = (loop) => { const s = Math.max(0, Math.floor(loop / 22.4)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const TRACK = { x: 150, y: 236, w: 842, h: 64 };        // hit area; the bar is drawn through its middle
+  const trackLoop = (x) => Math.min(1, Math.max(0, (x - TRACK.x - 12) / (TRACK.w - 24))) * info().duration;
+
+  const HUD_EL = [
+    { id: "play", kind: "button", x: 32, y: 236, w: 100, h: 64, disabled: () => !canSeek(), on: () => !info().paused,
+      label: () => (info().paused ? "▶" : "❚❚"), press: () => ctx.togglePause() },
+    { id: "track", kind: "track", ...TRACK, disabled: () => !canSeek() },
+    { id: "replays", kind: "button", x: 32, y: 320, w: 360, h: 64, disabled: () => info().source !== "replay" || !info().replays.length,
+      on: () => list.mesh.visible, label: () => (list.mesh.visible ? "Hide replays" : "Replays…"),
+      press: () => { list.mesh.visible = !list.mesh.visible; if (list.mesh.visible) listPage = Math.floor(currentIndex() / LIST_PER) || 0; drawList(); } },
+    { id: "room", kind: "button", x: 412, y: 320, w: 288, h: 64, on: () => roomScale,
+      label: () => (roomScale ? "Back to tabletop" : "Room scale"), press: () => toggleRoomScale() },
+    { id: "tilt", kind: "button", x: 720, y: 320, w: 272, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
+      label: () => (roomScale ? "Tilt (tabletop only)" : `Tilt: ${tilt ? "on" : "off"}`), press: () => setTilt(!tilt) },
   ];
+  const currentIndex = () => {
+    const i = info();
+    return Math.max(0, i.replays.findIndex((r) => i.currentReplay && r.path.endsWith(i.currentReplay)));
+  };
+  const pages = () => Math.max(1, Math.ceil(info().replays.length / LIST_PER));
+  function listEls() {
+    const i = info(), els = [];
+    for (let k = 0; k < LIST_PER; k++) {
+      const r = i.replays[listPage * LIST_PER + k];
+      if (!r) break;
+      els.push({ id: "row" + k, kind: "row", x: 24, y: 78 + k * 62, w: 976, h: 56, replay: r,
+        press: () => { ctx.loadReplay(r.path); list.mesh.visible = false; } });
+    }
+    els.push({ id: "prev", kind: "button", x: 24, y: 584, w: 220, h: 60, disabled: () => listPage <= 0, label: () => "◀  Newer",
+      press: () => { listPage = Math.max(0, listPage - 1); } });
+    els.push({ id: "next", kind: "button", x: 264, y: 584, w: 220, h: 60, disabled: () => listPage >= pages() - 1, label: () => "Older  ▶",
+      press: () => { listPage = Math.min(pages() - 1, listPage + 1); } });
+    els.push({ id: "close", kind: "button", x: 780, y: 584, w: 220, h: 60, label: () => "Close", press: () => { list.mesh.visible = false; } });
+    return els;
+  }
 
   // first placement: just past the far edge of the board, facing you; after that it stays put
   function placeHud() {
@@ -419,40 +469,93 @@ export function setupXR(ctx) {
     const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
     board.matrixWorld.decompose(wp, wq, ws);
     const size = ctx.mapSize() * ws.x;
-    hud.position.set(0, 0.16, -size * 0.5 - 0.06).applyQuaternion(wq).add(wp);
+    hud.position.set(0, 0.2, -size * 0.5 - 0.06).applyQuaternion(wq).add(wp);
     const c = camPos();
     hud.lookAt(c.x, hud.position.y, c.z);
     hudNeedsPlacing = false;
   }
 
+  function drawButton(g, el, prefix) {
+    const on = el.on?.(), dis = el.disabled?.(), hover = hoverKey === prefix + el.id && !dis;
+    g.fillStyle = dis ? "#141922" : on ? (hover ? "#3d63a3" : "#2f4a7a") : (hover ? "#2a3550" : "#1b2130");
+    g.strokeStyle = dis ? "#222936" : hover ? "#9cc2ff" : on ? "#4a6db0" : "#2c3446";
+    g.lineWidth = hover ? 5 : 3;
+    g.beginPath(); g.roundRect(el.x, el.y, el.w, el.h, 18); g.fill(); g.stroke();
+    const label = el.label();
+    g.fillStyle = dis ? "#5d6577" : "#eef2f8"; g.font = `600 ${label.length > 14 ? 26 : 32}px system-ui, sans-serif`; g.textAlign = "center";
+    g.fillText(label, el.x + el.w / 2, el.y + el.h / 2 + 10); g.textAlign = "left";
+  }
+
   function drawHud() {
-    const info = ctx.hudInfo();
-    g2d.clearRect(0, 0, 1024, HUD_H);
-    g2d.fillStyle = "rgba(12,15,22,0.86)";
-    g2d.beginPath(); g2d.roundRect(0, 0, 1024, HUD_H, 28); g2d.fill();
-    g2d.fillStyle = "#d8dde6"; g2d.font = "600 44px system-ui, sans-serif";
-    g2d.fillText(info.map || "Waiting for bridge…", 32, 64);
-    g2d.font = "600 64px system-ui, sans-serif"; g2d.textAlign = "right";
-    g2d.fillText(info.clock + (info.paused ? " ❚❚" : info.speed !== 1 ? ` ${info.speed}×` : ""), 992, 72);
-    g2d.textAlign = "left"; g2d.font = "36px system-ui, sans-serif";
-    info.players.forEach((p, i) => {
-      const y = 140 + i * 56;
-      g2d.fillStyle = p.color; g2d.fillRect(32, y - 26, 28, 28);
-      g2d.fillStyle = "#d8dde6"; g2d.fillText(`${p.name} · ${p.race}`, 76, y);
-      g2d.fillStyle = "#8b95a7"; g2d.textAlign = "right"; g2d.fillText(`${p.units} units · ${p.structs} bldg`, 992, y); g2d.textAlign = "left";
+    const i = info(), g = main.g;
+    g.clearRect(0, 0, HUD_W, HUD_H);
+    g.fillStyle = "rgba(12,15,22,0.88)";
+    g.beginPath(); g.roundRect(0, 0, HUD_W, HUD_H, 28); g.fill();
+    g.fillStyle = "#d8dde6"; g.font = "600 44px system-ui, sans-serif";
+    g.fillText(i.map || "Waiting for bridge…", 32, 64);
+    g.font = "600 64px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText(i.clock + (i.paused ? " ❚❚" : i.speed !== 1 ? ` ${i.speed}×` : ""), 992, 72);
+    g.textAlign = "left"; g.font = "36px system-ui, sans-serif";
+    i.players.forEach((p, k) => {
+      const y = 136 + k * 52;
+      g.fillStyle = p.color; g.fillRect(32, y - 26, 28, 28);
+      g.fillStyle = "#d8dde6"; g.fillText(`${p.name} · ${p.race}`, 76, y);
+      g.fillStyle = "#8b95a7"; g.textAlign = "right"; g.fillText(`${p.units} units · ${p.structs} bldg`, 992, y); g.textAlign = "left";
     });
-    g2d.fillStyle = "#6b7588"; g2d.font = "24px system-ui, sans-serif";
-    g2d.fillText("point + trigger / pinch · grab the panel to move it", 32, 278);
-    for (const b of HUD_BUTTONS) {
-      const on = b.on(), dis = b.disabled?.(), hover = hoverKey === b.id && !dis;
-      g2d.fillStyle = dis ? "#141922" : on ? (hover ? "#3d63a3" : "#2f4a7a") : (hover ? "#2a3550" : "#1b2130");
-      g2d.strokeStyle = dis ? "#222936" : hover ? "#9cc2ff" : on ? "#4a6db0" : "#2c3446";
-      g2d.lineWidth = hover ? 5 : 3;
-      g2d.beginPath(); g2d.roundRect(b.x, b.y, b.w, b.h, 18); g2d.fill(); g2d.stroke();
-      g2d.fillStyle = dis ? "#5d6577" : "#eef2f8"; g2d.font = `600 ${b.label().length > 14 ? 26 : 32}px system-ui, sans-serif`; g2d.textAlign = "center";
-      g2d.fillText(b.label(), b.x + b.w / 2, b.y + b.h / 2 + 10); g2d.textAlign = "left";
+    // timeline: bar, progress, handle, hover preview
+    const seekable = canSeek(), barY = TRACK.y + TRACK.h / 2, x0 = TRACK.x + 12, x1 = TRACK.x + TRACK.w - 12;
+    const shown = scrubLoop ?? i.loop, frac = seekable ? Math.min(1, shown / i.duration) : 0;
+    g.fillStyle = "#222a38"; g.beginPath(); g.roundRect(x0, barY - 7, x1 - x0, 14, 7); g.fill();
+    if (seekable) {
+      g.fillStyle = "#4a6db0"; g.beginPath(); g.roundRect(x0, barY - 7, Math.max(14, (x1 - x0) * frac), 14, 7); g.fill();
+      const hx = x0 + (x1 - x0) * frac, hot = hoverKey === "hud:track" || scrubLoop != null;
+      g.fillStyle = hot ? "#cfe1ff" : "#eef2f8"; g.beginPath(); g.arc(hx, barY, hot ? 17 : 13, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#8b95a7"; g.font = "24px system-ui, sans-serif"; g.textAlign = "right";
+      g.fillText(fmt(i.duration), x1, TRACK.y + 2); g.textAlign = "left";
+      const px = scrubLoop != null ? hx : hoverKey === "hud:track" && hoverX != null ? Math.min(x1, Math.max(x0, hoverX)) : null;
+      if (px != null) {
+        const t = fmt(scrubLoop ?? trackLoop(px));
+        g.font = "600 26px system-ui, sans-serif"; const tw = g.measureText(t).width + 20;
+        const bx = Math.min(x1 - tw, Math.max(x0, px - tw / 2));
+        g.fillStyle = "#2f4a7a"; g.beginPath(); g.roundRect(bx, TRACK.y - 30, tw, 34, 8); g.fill();
+        g.fillStyle = "#fff"; g.fillText(t, bx + 10, TRACK.y - 5);
+        if (scrubLoop == null) { g.fillStyle = "rgba(207,225,255,0.6)"; g.fillRect(px - 2, barY - 16, 4, 32); }
+      }
+    } else {
+      g.fillStyle = "#5d6577"; g.font = "24px system-ui, sans-serif";
+      g.fillText(i.source === "live" ? "live game" : "timeline: replays only", x0 + 8, TRACK.y + 2);
     }
-    tex.needsUpdate = true;
+    for (const el of HUD_EL) if (el.kind === "button") drawButton(g, el, "hud:");
+    g.fillStyle = "#6b7588"; g.font = "24px system-ui, sans-serif";
+    g.fillText("point + trigger / pinch · drag the timeline to seek · grab the panel to move it", 32, 432);
+    main.tex.needsUpdate = true;
+  }
+
+  function drawList() {
+    if (!list.mesh.visible) return;
+    const i = info(), g = list.g, cur = currentIndex();
+    g.clearRect(0, 0, HUD_W, LIST_H);
+    g.fillStyle = "rgba(12,15,22,0.92)";
+    g.beginPath(); g.roundRect(0, 0, HUD_W, LIST_H, 28); g.fill();
+    g.fillStyle = "#d8dde6"; g.font = "600 36px system-ui, sans-serif";
+    g.fillText("Replays", 28, 52);
+    g.fillStyle = "#8b95a7"; g.font = "26px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText(`page ${listPage + 1} / ${pages()} · newest first`, 996, 52); g.textAlign = "left";
+    for (const el of listEls()) {
+      if (el.kind !== "row") { drawButton(g, el, "list:"); continue; }
+      const isCur = i.replays.indexOf(el.replay) === cur, hover = hoverKey === "list:" + el.id;
+      g.fillStyle = isCur ? (hover ? "#3d63a3" : "#2f4a7a") : (hover ? "#2a3550" : "#161b26");
+      g.beginPath(); g.roundRect(el.x, el.y, el.w, el.h, 12); g.fill();
+      if (hover) { g.strokeStyle = "#9cc2ff"; g.lineWidth = 4; g.stroke(); }
+      g.fillStyle = "#eef2f8"; g.font = "30px system-ui, sans-serif";
+      let name = el.replay.name;
+      while (g.measureText(name).width > 820 && name.length > 4) name = name.slice(0, -2);
+      if (name !== el.replay.name) name += "…";
+      g.fillText(name, el.x + 18, el.y + 38);
+      g.fillStyle = isCur ? "#cfe1ff" : "#6b7588"; g.font = "24px system-ui, sans-serif"; g.textAlign = "right";
+      g.fillText(isCur ? "playing" : `${el.replay.kb} KB`, el.x + el.w - 18, el.y + 37); g.textAlign = "left";
+    }
+    list.tex.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ per frame
@@ -504,15 +607,21 @@ export function setupXR(ctx) {
     }
 
     // rays, hover and the teleport marker
-    let hover = null, teleHand = null, teleAt = null;
+    let hover = null, hx = null, teleHand = null, teleAt = null;
     for (const h of hands) {
       if (!h.source) { h.ray.visible = false; continue; }
       const isHand = !!h.source.hand;
+      if (h.scrub) {                                   // dragging along the timeline
+        const ui = uiUnderRay(h);
+        if (ui?.obj === hud && ui.y !== undefined) { scrubLoop = trackLoop(ui.x); showRay(h, ui.dist, 0x9cc2ff); }
+        hover = "hud:track";
+        continue;
+      }
       if (h.panel || h.grabbing) { h.ray.visible = !isHand; h.ray.scale.z = 0.3; h.ray.material.color.setHex(0xffffff); continue; }
-      const ui = placed || hud.visible ? uiUnderRay(h) : null;
+      const ui = uiUnderRay(h);
       if (ui) {
-        if (ui.button && !hover) hover = ui.button.id;
-        showRay(h, ui.dist, ui.button ? (ui.button.disabled?.() ? 0x6b7588 : 0x9cc2ff) : 0xd8dde6);
+        if (ui.key && !hover) { hover = ui.key; hx = ui.x; }
+        showRay(h, ui.dist, ui.el ? (ui.el.disabled?.() ? 0x6b7588 : 0x9cc2ff) : 0xd8dde6);
         continue;
       }
       if (!placed) { h.ray.visible = !isHand; h.ray.scale.z = 0.6; h.ray.material.color.setHex(0xffffff); continue; }
@@ -548,10 +657,16 @@ export function setupXR(ctx) {
     }
 
     const now = performance.now();
-    if (hover !== hoverKey || now - hudAt > 250) { hoverKey = hover; drawHud(); hudAt = now; }
+    const hoverMoved = hover === "hud:track" && hx != null && (hoverX == null || Math.abs(hx - hoverX) > 4);
+    if (hover !== hoverKey || hoverMoved || scrubLoop != null || now - hudAt > 250) {
+      const listHoverChanged = (hover?.startsWith("list:") || hoverKey?.startsWith("list:")) && hover !== hoverKey;
+      hoverKey = hover; if (hx != null) hoverX = hx;
+      drawHud(); if (listHoverChanged || now - hudAt > 1000) drawList();
+      hudAt = now;
+    }
   }
 
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
-           get teleVisible() { return teleMarker.visible; }, hands, hud };
+           get teleVisible() { return teleMarker.visible; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
 }

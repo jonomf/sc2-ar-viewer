@@ -79,6 +79,7 @@ let map = null; // {w,h,heights(Uint8Array),pathing,base,...}
 let terrainMesh = null;
 let meta = null;
 let lastLoop = 0;
+let replayList = [];
 let eco = null;
 const units = new Map(); // id -> {from:[x,y,z,f], to:[...], row}
 let current = []; // rows of the latest frame
@@ -416,6 +417,7 @@ function connect() {
         if (msg.replay) { const o = [...$("replays").options].find((o) => o.value.endsWith(msg.replay)); if (o) $("replays").value = o.value; }
         break;
       case "replays": {
+        replayList = msg.replays;
         const sel = $("replays");
         sel.innerHTML = msg.replays.map((r) => `<option value="${esc(r.path)}">${esc(r.name)}</option>`).join("");
         sel.hidden = !msg.replays.length;
@@ -484,6 +486,9 @@ const xr = setupXR({
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
   hudInfo,
   seekBy: (sec) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(lastLoop + sec * LOOPS_PER_SEC)) }); },
+  seekTo: (loop) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(loop)) }); },
+  loadReplay: (path) => send({ cmd: "load", path }),
+  togglePause: () => send({ cmd: "pause" }),
   onXR: (on) => {
     screen.onXR(on);
     // in XR, three.js passes camera.near/far to the headset as depthNear/depthFar (metres): 5 mm lets you lean right in
@@ -501,6 +506,8 @@ function hudInfo() {
   const s = Math.floor(lastLoop / LOOPS_PER_SEC);
   return {
     map: meta?.map, paused, speed, clock: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+    loop: lastLoop, duration: meta?.duration || 0, source: meta?.source, realtime: !!meta?.realtime,
+    replays: replayList, currentReplay: meta?.replay || null,
     players: (meta?.players || []).map((p) => ({ ...p, ...(counts[p.id] || { units: 0, structs: 0 }),
       color: "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0") })),
   };
