@@ -29,6 +29,7 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 - **Timeline markers** (replays): above the slider, orange diamonds are fights (bigger means more was lost) and dots in a player's colour are expansions. Hover one for details and click to jump there. They're read straight from the replay file when it loads, using Blizzard's `s2protocol`; the bridge installs it itself the first time if it's missing.
 - **Fights:** tracers fly from attacker to target, units flash when hit, and deaths leave a burst, a ring and some debris. SC2 only reports targets for player 1's units in a replay, so shots at player 1 are drawn from the nearest enemy that could have fired them.
 - **Motion** is drawn about 0.2 s behind the newest frame and blended between frames, so units glide even when frames arrive unevenly.
+- **Troubleshooting switches** (add to the address, combine with `&`): `?shadows=off` or `?shadows=alt` (refresh every other frame in the headset); `?lod=near` (always full detail) or `?lod=far` (always cheap).
 - **Frame rate:** add `?perf` to the address (e.g. `https://10.0.0.14:8443/?perf`) to show fps, worst frame time, draw calls and triangles. On the Quest it appears on the info panel.
 
 ## Quest 3 mixed reality
@@ -76,7 +77,7 @@ The next thing to try is Blizzard's official API map packs from the s2client-pro
 ## Performance notes
 - Every model has a full-detail and a cheap version. A unit uses the full one only when it's big in your view (leaning in, or close in room scale).
 - Each model is one draw: material colours, glow and team colour are stored per vertex, and all models share one material.
-- Empty meshes are hidden. In the headset the shadow map is refreshed every other frame.
+- Empty meshes are hidden.
 - The viewer checks `models/_version` (one small request) instead of refetching every model file to pick up edits.
 
 ## Files

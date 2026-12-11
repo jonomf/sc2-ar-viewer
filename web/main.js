@@ -30,6 +30,10 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // soft PCF costs a lot more per pixel, which matters on the Quest
 const PERF = params.has("perf");
+// switches for tracking down rendering problems on the headset
+const SHADOWS = params.get("shadows") || "on";          // on | alt | off
+const LOD = params.get("lod") || "auto";                // auto | near (always full detail) | far (always cheap)
+if (SHADOWS === "off") renderer.shadowMap.enabled = false;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -388,7 +392,8 @@ function render() {
       tmp.updateMatrix();
       // near or far version, by how big the unit looks from the camera
       const d = Math.hypot(camLocal.x - x, camLocal.y - Y, camLocal.z + y) || 1e-6;
-      const L = (r * Math.max(1, ml.model.footprint / 3)) / d > LOD_NEAR ? ml.hi : ml.lo;
+      const L = LOD === "near" ? ml.hi : LOD === "far" ? ml.lo
+        : (r * Math.max(1, ml.model.footprint / 3)) / d > LOD_NEAR ? ml.hi : ml.lo;
       const mesh = L.mesh;
       if (mesh.count < MODEL_CAP) {
         mesh.setMatrixAt(mesh.count, tmp.matrix); mesh.setColorAt(mesh.count, color);
@@ -689,8 +694,9 @@ renderer.setAnimationLoop((t, frame) => {
   updateSun();
   render();
   fx.update(performance.now());
-  // shadows: in the headset, refresh the shadow map every other frame (it's a whole extra pass)
-  if (xr.presenting) { renderer.shadowMap.autoUpdate = false; if ((frameNo & 1) === 0) renderer.shadowMap.needsUpdate = true; }
+  // shadows: every frame by default. ?shadows=alt refreshes them every other frame in the headset
+  // (suspected of flickering on the Quest, so opt-in only); ?shadows=off turns them off.
+  if (SHADOWS === "alt" && xr.presenting) { renderer.shadowMap.autoUpdate = false; if ((frameNo & 1) === 0) renderer.shadowMap.needsUpdate = true; }
   else renderer.shadowMap.autoUpdate = true;
   frameNo++;
   renderer.render(scene, camera);
