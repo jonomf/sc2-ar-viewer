@@ -1,0 +1,17 @@
+{
+  "name": "templar-archives",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Columned temple with a glowing sanctum and a pyramid roof.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.6, 0.25, 2.4], "pos": [0, 0.125, 0], "mat": "gold", "bevel": 0.04},
+    {"name": "steps", "shape": "box", "size": [2.2, 0.15, 2.0], "pos": [0, 0.32, 0], "mat": "ivory", "bevel": 0.03},
+    {"name": "columns", "shape": "cylinder", "radius": 0.14, "height": 1.2, "segments": 8, "pos": [0.8, 1.0, 0.7], "mat": "ivory", "mirror": "xz"},
+    {"name": "sanctum", "shape": "box", "size": [0.8, 0.9, 0.8], "pos": [0, 0.9, 0], "mat": "psi"},
+    {"name": "roof", "shape": "box", "size": [2.0, 0.2, 1.8], "pos": [0, 1.7, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "team frieze", "shape": "box", "size": [1.0, 0.12, 0.05], "pos": [0, 1.7, 0.92], "mat": "team"},
+    {"name": "pyramid", "shape": "cone", "radius": 1.1, "height": 0.6, "segments": 4, "pos": [0, 2.1, 0], "rot": [0, 45, 0], "mat": "ivory"}
+  ],
+  "detail": []
+}

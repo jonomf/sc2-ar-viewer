@@ -1,0 +1,21 @@
+{
+  "name": "zealot",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Armored warrior with gold plate, swept team shoulder fins and energy blades from both wrists.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.12, 0.48, 0.14], "pos": [0.1, 0.24, 0], "mat": "void", "mirror": "x"},
+    {"name": "greaves", "shape": "box", "size": [0.14, 0.22, 0.08], "pos": [0.1, 0.18, 0.05], "mat": "gold", "mirror": "x"},
+    {"name": "waist", "shape": "box", "size": [0.3, 0.12, 0.2], "pos": [0, 0.52, 0], "mat": "void"},
+    {"name": "chest", "shape": "box", "size": [0.38, 0.3, 0.26], "pos": [0, 0.72, 0], "mat": "gold", "bevel": 0.06},
+    {"name": "shoulder fins", "shape": "box", "size": [0.08, 0.06, 0.32], "pos": [0.25, 0.86, -0.04], "rot": [0, 0, -30], "mat": "team", "mirror": "x"},
+    {"name": "arms", "shape": "box", "size": [0.09, 0.24, 0.1], "pos": [0.25, 0.66, 0.06], "mat": "void", "mirror": "x"},
+    {"name": "blades", "shape": "box", "size": [0.03, 0.04, 0.42], "pos": [0.28, 0.56, 0.32], "rot": [-10, 0, 0], "mat": "psi", "mirror": "x"},
+    {"name": "head", "shape": "sphere", "radius": 0.1, "segments": 10, "pos": [0, 0.97, 0.02], "scale": [0.9, 1, 1.1], "mat": "gold"},
+    {"name": "eyes", "shape": "box", "size": [0.1, 0.025, 0.02], "pos": [0, 0.98, 0.11], "mat": "psi"},
+    {"name": "nerve cords", "shape": "cone", "radius": 0.03, "height": 0.3, "pos": [0, 0.95, -0.12], "rot": [-140, 0, 0], "mat": "void"}
+  ],
+  "detail": []
+}

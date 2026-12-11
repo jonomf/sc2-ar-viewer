@@ -1,0 +1,19 @@
+{
+  "name": "mothership",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 3,
+  "radius": 1.375,
+  "notes": "Vast floating disc with a central dome, gold rim and a ring of psionic energy beneath.",
+  "parts": [
+    {"name": "disc", "shape": "cylinder", "radius": 1.3, "radiusTop": 1.0, "height": 0.3, "segments": 24, "pos": [0, 0.7, 0], "mat": "ivory"},
+    {"name": "rim", "shape": "torus", "radius": 1.3, "tube": 0.08, "segments": 36, "pos": [0, 0.6, 0], "mat": "gold"},
+    {"name": "team rim plates", "shape": "box", "size": [0.4, 0.1, 0.08], "pos": [0, 0.62, 1.3], "mat": "team", "radial": 6},
+    {"name": "dome", "shape": "sphere", "radius": 0.65, "segments": 18, "pos": [0, 0.85, 0], "scale": [1, 0.6, 1], "mat": "ivory"},
+    {"name": "crown", "shape": "cone", "radius": 0.2, "height": 0.5, "segments": 6, "pos": [0, 1.4, 0], "mat": "gold"},
+    {"name": "crown crystal", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0, 1.7, 0], "mat": "psi"},
+    {"name": "energy ring", "shape": "torus", "radius": 0.9, "tube": 0.06, "segments": 32, "pos": [0, 0.4, 0], "mat": "psi"},
+    {"name": "core", "shape": "sphere", "radius": 0.25, "segments": 12, "pos": [0, 0.35, 0], "scale": [1, 0.5, 1], "mat": "voidglow"}
+  ],
+  "detail": []
+}

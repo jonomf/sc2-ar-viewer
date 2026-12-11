@@ -1,0 +1,17 @@
+{
+  "name": "high-templar",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Robed floating mystic with glowing hands and a gold collar.",
+  "parts": [
+    {"name": "robe", "shape": "cone", "radius": 0.22, "height": 0.75, "segments": 12, "pos": [0, 0.45, 0], "mat": "ivory"},
+    {"name": "team sash", "shape": "box", "size": [0.1, 0.5, 0.03], "pos": [0, 0.45, 0.12], "mat": "team"},
+    {"name": "collar", "shape": "torus", "radius": 0.14, "tube": 0.04, "segments": 16, "pos": [0, 0.78, 0], "mat": "gold"},
+    {"name": "head", "shape": "sphere", "radius": 0.09, "segments": 10, "pos": [0, 0.9, 0.02], "scale": [0.9, 1.2, 1], "mat": "ivory"},
+    {"name": "hands", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.18, 0.6, 0.1], "mat": "psi", "mirror": "x"},
+    {"name": "hover glow", "shape": "sphere", "radius": 0.12, "segments": 8, "pos": [0, 0.06, 0], "scale": [1.2, 0.2, 1.2], "mat": "psi"}
+  ],
+  "detail": []
+}

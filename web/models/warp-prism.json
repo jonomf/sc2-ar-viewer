@@ -1,0 +1,16 @@
+{
+  "name": "warp-prism",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 2,
+  "radius": 0.875,
+  "notes": "Flying transport built around a large glowing diamond crystal held in gold arms.",
+  "parts": [
+    {"name": "crystal top", "shape": "cone", "radius": 0.35, "height": 0.5, "segments": 4, "pos": [0, 0.95, 0], "mat": "psi"},
+    {"name": "crystal bottom", "shape": "cone", "radius": 0.35, "height": 0.5, "segments": 4, "pos": [0, 0.45, 0], "rot": [180, 0, 0], "mat": "psi"},
+    {"name": "arms", "shape": "box", "size": [0.08, 0.08, 0.7], "pos": [0.45, 0.7, 0], "rot": [0, 0, -20], "mat": "gold", "radial": 3},
+    {"name": "hull", "shape": "torus", "radius": 0.45, "tube": 0.1, "segments": 24, "pos": [0, 0.7, 0], "mat": "ivory"},
+    {"name": "team plates", "shape": "box", "size": [0.25, 0.12, 0.05], "pos": [0, 0.7, 0.55], "mat": "team", "radial": 3}
+  ],
+  "detail": []
+}

@@ -139,6 +139,7 @@ function rebuild({ index, specs, errors }) {
 
   const rows = [];
   for (const g of order) {
+    if (filter !== "all" && g !== filter) continue;  // the list follows the filter
     rows.push(`<div class="grp">${GROUP_LABELS[g] || g}</div>`);
     for (const m of groups.get(g)) rows.push(`<div data-name="${m.name}"><b>${m.name}</b><span></span></div>`);
   }

@@ -1,0 +1,16 @@
+{
+  "name": "stargate",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Great upright ring portal on ivory supports, its disk glowing with warp energy.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.6, 0.3, 2.0], "pos": [0, 0.15, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "ring", "shape": "torus", "radius": 0.95, "tube": 0.18, "segments": 32, "pos": [0, 1.3, 0], "rot": [90, 0, 0], "mat": "ivory"},
+    {"name": "portal", "shape": "cylinder", "radius": 0.8, "height": 0.05, "segments": 28, "pos": [0, 1.3, 0], "rot": [90, 0, 0], "mat": "psi"},
+    {"name": "supports", "shape": "box", "size": [0.35, 1.0, 0.6], "pos": [0.95, 0.6, 0], "mat": "ivory", "bevel": 0.05, "mirror": "x"},
+    {"name": "team plates", "shape": "box", "size": [0.3, 0.4, 0.05], "pos": [0.95, 0.65, 0.31], "mat": "team", "mirror": "x"},
+    {"name": "top fins", "shape": "cone", "radius": 0.15, "height": 0.6, "pos": [0.5, 2.35, 0], "rot": [0, 0, -25], "mat": "gold", "mirror": "x"}
+  ],
+  "detail": []
+}

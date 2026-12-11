@@ -1,0 +1,14 @@
+{
+  "name": "interceptor",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.25,
+  "notes": "Tiny dart fighter launched from carriers.",
+  "parts": [
+    {"name": "body", "shape": "cone", "radius": 0.07, "height": 0.3, "segments": 6, "pos": [0, 0.3, 0], "rot": [90, 0, 0], "mat": "ivory"},
+    {"name": "wings", "shape": "box", "size": [0.28, 0.02, 0.1], "pos": [0, 0.3, -0.05], "mat": "team"},
+    {"name": "glow", "shape": "sphere", "radius": 0.03, "segments": 6, "pos": [0, 0.3, -0.15], "mat": "psi"}
+  ],
+  "detail": []
+}

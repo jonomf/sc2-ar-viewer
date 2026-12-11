@@ -1,0 +1,16 @@
+{
+  "name": "phoenix",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Fast swept-wing fighter with gold wing blades and glowing tips.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.16, "segments": 12, "pos": [0, 0.45, 0], "scale": [1, 0.6, 2.2], "mat": "ivory"},
+    {"name": "wings", "shape": "box", "size": [0.6, 0.04, 0.25], "pos": [0.38, 0.45, -0.1], "rot": [0, -30, -8], "mat": "gold", "mirror": "x"},
+    {"name": "team wing plates", "shape": "box", "size": [0.35, 0.045, 0.14], "pos": [0.3, 0.47, -0.05], "rot": [0, -30, -8], "mat": "team", "mirror": "x"},
+    {"name": "wing tips", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.65, 0.42, -0.3], "mat": "psi", "mirror": "x"},
+    {"name": "nose", "shape": "cone", "radius": 0.08, "height": 0.2, "pos": [0, 0.45, 0.45], "rot": [90, 0, 0], "mat": "gold"}
+  ],
+  "detail": []
+}

@@ -1,0 +1,20 @@
+{
+  "name": "nexus",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 5,
+  "notes": "Crystal hub: an ivory octagonal hull on a gold base, a hovering energy ring and a great floating crystal between four gold fins.",
+  "parts": [
+    {"name": "base", "shape": "cylinder", "radius": 2.3, "radiusTop": 2.0, "height": 0.3, "segments": 8, "pos": [0, 0.15, 0], "rot": [0, 22.5, 0], "mat": "gold"},
+    {"name": "hover ring", "shape": "torus", "radius": 1.9, "tube": 0.08, "segments": 32, "pos": [0, 0.45, 0], "mat": "psi"},
+    {"name": "hull", "shape": "cylinder", "radius": 1.8, "radiusTop": 1.2, "height": 0.9, "segments": 8, "pos": [0, 0.95, 0], "rot": [0, 22.5, 0], "mat": "ivory"},
+    {"name": "team plates", "shape": "box", "size": [0.6, 0.4, 0.05], "pos": [0, 1.0, 1.52], "rot": [-34, 0, 0], "mat": "team", "radial": 4},
+    {"name": "top deck", "shape": "cylinder", "radius": 1.2, "height": 0.12, "segments": 8, "pos": [0, 1.46, 0], "rot": [0, 22.5, 0], "mat": "gold"},
+    {"name": "crystal base", "shape": "cone", "radius": 0.45, "height": 0.8, "segments": 6, "pos": [0, 1.95, 0], "rot": [180, 0, 0], "mat": "psi"},
+    {"name": "crystal tip", "shape": "cone", "radius": 0.45, "height": 1.1, "segments": 6, "pos": [0, 2.9, 0], "mat": "psi"},
+    {"name": "crystal halo", "shape": "torus", "radius": 0.75, "tube": 0.05, "segments": 28, "pos": [0, 2.35, 0], "mat": "gold"},
+    {"name": "fins", "shape": "box", "size": [0.12, 1.2, 0.5], "pos": [1.25, 1.9, 0], "rot": [0, 0, -15], "mat": "gold", "radial": 4},
+    {"name": "fin lights", "shape": "sphere", "radius": 0.08, "segments": 8, "pos": [1.4, 2.5, 0], "mat": "psi", "radial": 4}
+  ],
+  "detail": []
+}

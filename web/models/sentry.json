@@ -1,0 +1,16 @@
+{
+  "name": "sentry",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Floating orb inside a gold ring, with an energy core.",
+  "parts": [
+    {"name": "orb", "shape": "sphere", "radius": 0.22, "segments": 14, "pos": [0, 0.55, 0], "mat": "ivory"},
+    {"name": "ring", "shape": "torus", "radius": 0.32, "tube": 0.04, "segments": 24, "pos": [0, 0.55, 0], "rot": [75, 0, 0], "mat": "gold"},
+    {"name": "team band", "shape": "torus", "radius": 0.225, "tube": 0.03, "segments": 20, "pos": [0, 0.55, 0], "mat": "team"},
+    {"name": "core", "shape": "sphere", "radius": 0.08, "segments": 8, "pos": [0, 0.55, 0.18], "mat": "psi"},
+    {"name": "tail", "shape": "cone", "radius": 0.06, "height": 0.25, "pos": [0, 0.3, 0], "rot": [180, 0, 0], "mat": "gold"}
+  ],
+  "detail": []
+}

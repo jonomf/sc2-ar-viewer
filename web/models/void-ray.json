@@ -1,0 +1,17 @@
+{
+  "name": "void-ray",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 2,
+  "radius": 1.0,
+  "notes": "Crystal-prism ship: a long ivory hull carrying a big glowing prism crystal up front.",
+  "parts": [
+    {"name": "hull", "shape": "box", "size": [0.5, 0.25, 1.2], "pos": [0, 0.55, -0.1], "mat": "ivory", "bevel": 0.1},
+    {"name": "side blades", "shape": "box", "size": [0.15, 0.08, 1.0], "pos": [0.38, 0.55, -0.2], "rot": [0, 0, -20], "mat": "gold", "mirror": "x"},
+    {"name": "team plates", "shape": "box", "size": [0.03, 0.14, 0.7], "pos": [0.26, 0.6, -0.2], "mat": "team", "mirror": "x"},
+    {"name": "prism", "shape": "cone", "radius": 0.25, "height": 0.6, "segments": 4, "pos": [0, 0.55, 0.75], "rot": [90, 0, 0], "mat": "psi"},
+    {"name": "prism back", "shape": "cone", "radius": 0.25, "height": 0.2, "segments": 4, "pos": [0, 0.55, 0.35], "rot": [-90, 0, 0], "mat": "psi"},
+    {"name": "engine glow", "shape": "sphere", "radius": 0.08, "segments": 8, "pos": [0, 0.55, -0.72], "scale": [1.5, 1, 0.5], "mat": "psi"}
+  ],
+  "detail": []
+}

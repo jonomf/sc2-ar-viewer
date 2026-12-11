@@ -1,0 +1,17 @@
+{
+  "name": "carrier",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 3,
+  "radius": 1.25,
+  "notes": "Huge carrier: broad ivory hull with gold wing sweeps and glowing launch bays.",
+  "parts": [
+    {"name": "hull", "shape": "sphere", "radius": 0.55, "segments": 16, "pos": [0, 0.65, 0], "scale": [1, 0.55, 2], "mat": "ivory"},
+    {"name": "wings", "shape": "box", "size": [0.9, 0.08, 0.9], "pos": [0.75, 0.6, -0.2], "rot": [0, -20, -5], "mat": "gold", "mirror": "x"},
+    {"name": "team wing plates", "shape": "box", "size": [0.5, 0.09, 0.5], "pos": [0.65, 0.65, -0.2], "rot": [0, -20, -5], "mat": "team", "mirror": "x"},
+    {"name": "launch bays", "shape": "box", "size": [0.15, 0.08, 0.3], "pos": [0.5, 0.55, 0.4], "mat": "psi", "repeat": {"count": 2, "step": [0, 0, -0.5]}, "mirror": "x"},
+    {"name": "prow", "shape": "cone", "radius": 0.2, "height": 0.5, "segments": 8, "pos": [0, 0.65, 1.2], "rot": [90, 0, 0], "mat": "gold"},
+    {"name": "engine glow", "shape": "sphere", "radius": 0.15, "segments": 10, "pos": [0, 0.65, -1.12], "scale": [2, 1, 0.4], "mat": "psi"}
+  ],
+  "detail": []
+}

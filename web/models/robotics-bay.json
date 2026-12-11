@@ -1,0 +1,17 @@
+{
+  "name": "robotics-bay",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Domed research lab ringed in gold, with side pods and a glowing antenna halo.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.4, 0.3, 2.2], "pos": [0, 0.15, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "dome", "shape": "sphere", "radius": 0.95, "segments": 18, "pos": [0, 0.3, 0], "scale": [1.1, 0.75, 1], "mat": "ivory"},
+    {"name": "ring", "shape": "torus", "radius": 1.05, "tube": 0.06, "segments": 28, "pos": [0, 0.55, 0], "mat": "gold"},
+    {"name": "team plates", "shape": "box", "size": [0.4, 0.25, 0.05], "pos": [0, 0.75, 0.88], "rot": [-45, 0, 0], "mat": "team", "radial": 4},
+    {"name": "side pods", "shape": "box", "size": [0.4, 0.4, 0.5], "pos": [1.15, 0.5, 0], "mat": "ivory", "bevel": 0.05, "mirror": "x"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.04, "height": 0.9, "segments": 8, "pos": [0, 1.35, 0], "mat": "gold"},
+    {"name": "halo", "shape": "torus", "radius": 0.25, "tube": 0.04, "segments": 18, "pos": [0, 1.72, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

@@ -1,0 +1,17 @@
+{
+  "name": "robotics-facility",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Rounded ivory assembly hall with a domed roof, gold frame ribs and a glowing assembly bay.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.6, 0.3, 2.4], "pos": [0, 0.15, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "hall", "shape": "box", "size": [2.0, 1.0, 1.8], "pos": [0, 0.8, 0], "mat": "ivory", "bevel": 0.12},
+    {"name": "roof dome", "shape": "sphere", "radius": 0.8, "segments": 16, "pos": [0, 1.3, 0], "scale": [1.2, 0.5, 1], "mat": "ivory"},
+    {"name": "assembly bay", "shape": "box", "size": [1.0, 0.6, 0.05], "pos": [0, 0.7, 0.92], "mat": "psi"},
+    {"name": "frame ribs", "shape": "box", "size": [0.15, 1.3, 0.15], "pos": [1.05, 0.95, 0.85], "mat": "gold", "mirror": "xz"},
+    {"name": "team panels", "shape": "box", "size": [0.05, 0.5, 0.9], "pos": [1.01, 0.85, 0], "mat": "team", "mirror": "x"},
+    {"name": "emitter", "shape": "cone", "radius": 0.2, "height": 0.4, "segments": 6, "pos": [0, 1.85, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

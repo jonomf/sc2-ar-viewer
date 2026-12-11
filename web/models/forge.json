@@ -1,0 +1,17 @@
+{
+  "name": "forge",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Squat ivory dome with a gold crown ring, a glowing heart and energy vents.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.5, 0.3, 2.3], "pos": [0, 0.15, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "dome", "shape": "sphere", "radius": 1.0, "segments": 18, "pos": [0, 0.3, 0], "scale": [1.1, 0.6, 1], "mat": "ivory"},
+    {"name": "team plates", "shape": "box", "size": [0.5, 0.28, 0.05], "pos": [0, 0.55, 0.98], "rot": [-40, 0, 0], "mat": "team", "radial": 4},
+    {"name": "crown ring", "shape": "torus", "radius": 0.55, "tube": 0.1, "segments": 22, "pos": [0, 0.88, 0], "mat": "gold"},
+    {"name": "heart", "shape": "sphere", "radius": 0.3, "segments": 12, "pos": [0, 0.95, 0], "mat": "psi"},
+    {"name": "cross arms", "shape": "box", "size": [0.15, 0.12, 1.2], "pos": [0, 1.05, 0], "rot": [0, 45, 0], "mat": "gold", "radial": 2},
+    {"name": "vents", "shape": "box", "size": [0.06, 0.22, 0.6], "pos": [1.21, 0.45, 0], "mat": "psi", "mirror": "x"}
+  ],
+  "detail": []
+}

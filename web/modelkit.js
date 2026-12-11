@@ -27,6 +27,7 @@
 //     sphere:        "radius", "segments"
 //     "mat":   "hull" | "dark" | "metal" | "team" | "glass" | "light" | "hazard" | "vent" | "glow"
 //              | "flesh" | "carapace" | "chitin" | "bio"   (organic)
+//              | "gold" | "ivory" | "psi" | "void" | "voidglow"   (crystalline)
 //     "scale": [sx, sy, sz]           // stretch the shape in its own axes (e.g. sphere -> ellipsoid), before rotating
 //     "bevel": 0.05                   // rounded edges (boxes in Three.js; everything in Blender)
 //     "mirror": "x" | "z" | "xz"      // also place a mirrored copy (or three)
@@ -54,6 +55,12 @@ export const MATERIALS = {
   carapace: { color: 0x3d2b3c, roughness: 0.4,  metalness: 0.1 },
   chitin:   { color: 0xc9b896, roughness: 0.5,  metalness: 0 },
   bio:      { color: 0x5a2a10, roughness: 0.4,  metalness: 0,   emissive: 0xff8a2a, emissiveIntensity: 1.3 },  // eyes, glands
+  // crystalline (Protoss)
+  gold:     { color: 0xd9b25e, roughness: 0.35, metalness: 0.35 },
+  ivory:    { color: 0xe6dfcc, roughness: 0.45, metalness: 0.05 },
+  psi:      { color: 0x0e3a44, roughness: 0.2,  metalness: 0,   emissive: 0x5ff0ff, emissiveIntensity: 1.4 },  // psionic energy
+  void:     { color: 0x2a2140, roughness: 0.35, metalness: 0.15 },
+  voidglow: { color: 0x2a1040, roughness: 0.3,  metalness: 0,   emissive: 0xb46cff, emissiveIntensity: 1.4 },
 };
 export const TEAM_MAT = "team";
 

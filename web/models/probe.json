@@ -1,0 +1,17 @@
+{
+  "name": "probe",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.375,
+  "notes": "Hovering worker drone: ivory shell, gold manipulator claws and a glowing eye.",
+  "parts": [
+    {"name": "body", "shape": "sphere", "radius": 0.17, "segments": 12, "pos": [0, 0.4, 0], "scale": [1, 0.75, 1.4], "mat": "ivory"},
+    {"name": "team fins", "shape": "box", "size": [0.12, 0.03, 0.22], "pos": [0.14, 0.48, -0.08], "rot": [0, 0, -25], "mat": "team", "mirror": "x"},
+    {"name": "eye", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0, 0.42, 0.22], "mat": "psi"},
+    {"name": "claws", "shape": "cone", "radius": 0.025, "height": 0.22, "pos": [0.08, 0.3, 0.18], "rot": [120, 0, -10], "mat": "gold", "mirror": "x"},
+    {"name": "tail claw", "shape": "cone", "radius": 0.03, "height": 0.2, "pos": [0, 0.32, -0.25], "rot": [-120, 0, 0], "mat": "gold"},
+    {"name": "hover glow", "shape": "sphere", "radius": 0.05, "segments": 6, "pos": [0, 0.25, 0], "scale": [1.5, 0.3, 1.5], "mat": "psi"}
+  ],
+  "detail": []
+}

@@ -1,0 +1,15 @@
+{
+  "name": "disruptor",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Floating spiked orb that pulses with energy.",
+  "parts": [
+    {"name": "orb", "shape": "sphere", "radius": 0.22, "segments": 14, "pos": [0, 0.5, 0], "mat": "ivory"},
+    {"name": "spikes", "shape": "cone", "radius": 0.05, "height": 0.22, "pos": [0.28, 0.5, 0], "rot": [0, 0, -90], "mat": "gold", "radial": 6},
+    {"name": "team ring", "shape": "torus", "radius": 0.23, "tube": 0.03, "segments": 18, "pos": [0, 0.5, 0], "mat": "team"},
+    {"name": "core", "shape": "sphere", "radius": 0.08, "segments": 8, "pos": [0, 0.68, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

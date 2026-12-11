@@ -1,0 +1,17 @@
+{
+  "name": "tempest",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 3,
+  "radius": 1.25,
+  "notes": "Long capital ship with two huge forward-reaching gold arcs and a glowing heart.",
+  "parts": [
+    {"name": "hull", "shape": "sphere", "radius": 0.35, "segments": 14, "pos": [0, 0.6, -0.3], "scale": [1, 0.6, 2.4], "mat": "ivory"},
+    {"name": "arcs", "shape": "box", "size": [0.08, 0.1, 1.6], "pos": [0.45, 0.6, 0.6], "rot": [0, -15, 0], "mat": "gold", "mirror": "x"},
+    {"name": "arc tips", "shape": "sphere", "radius": 0.06, "segments": 8, "pos": [0.66, 0.6, 1.35], "mat": "psi", "mirror": "x"},
+    {"name": "team plates", "shape": "box", "size": [0.03, 0.16, 0.9], "pos": [0.3, 0.65, -0.3], "mat": "team", "mirror": "x"},
+    {"name": "heart", "shape": "sphere", "radius": 0.15, "segments": 10, "pos": [0, 0.6, 0.15], "mat": "psi"},
+    {"name": "tail fins", "shape": "box", "size": [0.05, 0.35, 0.4], "pos": [0, 0.85, -1.1], "mat": "gold"}
+  ],
+  "detail": []
+}

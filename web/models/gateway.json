@@ -1,0 +1,18 @@
+{
+  "name": "gateway",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Warp portal: two tall ivory pillars joined by an arch, with a shimmering energy field between them.",
+  "parts": [
+    {"name": "platform", "shape": "box", "size": [2.6, 0.25, 2.0], "pos": [0, 0.125, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "pillars", "shape": "box", "size": [0.55, 1.6, 0.8], "pos": [0.85, 1.05, 0], "mat": "ivory", "bevel": 0.08, "mirror": "x"},
+    {"name": "pillar caps", "shape": "cone", "radius": 0.35, "height": 0.5, "segments": 4, "pos": [0.85, 2.1, 0], "rot": [0, 45, 0], "mat": "gold", "mirror": "x"},
+    {"name": "arch", "shape": "box", "size": [2.2, 0.35, 0.7], "pos": [0, 1.75, 0], "mat": "ivory", "bevel": 0.06},
+    {"name": "warp field", "shape": "box", "size": [1.15, 1.2, 0.05], "pos": [0, 0.95, 0], "mat": "psi"},
+    {"name": "team plates", "shape": "box", "size": [0.45, 0.6, 0.05], "pos": [0.85, 1.1, 0.42], "mat": "team", "mirror": "x"},
+    {"name": "rear block", "shape": "box", "size": [1.6, 0.8, 0.5], "pos": [0, 0.65, -0.75], "mat": "ivory", "bevel": 0.05},
+    {"name": "crown crystal", "shape": "cone", "radius": 0.2, "height": 0.5, "segments": 4, "pos": [0, 2.2, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

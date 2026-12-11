@@ -1,0 +1,19 @@
+{
+  "name": "immortal",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Four-legged war walker with twin heavy cannons and shield plates.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.1, 0.6, 0.1], "pos": [0.3, 0.3, 0.25], "rot": [15, 0, -15], "mat": "gold", "mirror": "xz"},
+    {"name": "feet", "shape": "box", "size": [0.16, 0.08, 0.22], "pos": [0.36, 0.04, 0.3], "mat": "void", "mirror": "xz"},
+    {"name": "body", "shape": "box", "size": [0.6, 0.4, 0.6], "pos": [0, 0.75, 0], "mat": "ivory", "bevel": 0.1},
+    {"name": "team plates", "shape": "box", "size": [0.03, 0.26, 0.4], "pos": [0.31, 0.78, 0], "mat": "team", "mirror": "x"},
+    {"name": "shield plates", "shape": "box", "size": [0.06, 0.3, 0.5], "pos": [0.38, 0.82, 0.05], "rot": [0, 0, -15], "mat": "gold", "mirror": "x"},
+    {"name": "cannons", "shape": "cylinder", "radius": 0.07, "height": 0.55, "segments": 10, "pos": [0.15, 0.8, 0.45], "rot": [90, 0, 0], "mat": "gold", "mirror": "x"},
+    {"name": "cannon glow", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.15, 0.8, 0.72], "mat": "psi", "mirror": "x"},
+    {"name": "eye", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0, 0.92, 0.3], "mat": "psi"}
+  ],
+  "detail": []
+}

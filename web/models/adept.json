@@ -1,0 +1,18 @@
+{
+  "name": "adept",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 1,
+  "radius": 0.5,
+  "notes": "Slim warrior with a glowing glaive disc mounted over one shoulder.",
+  "parts": [
+    {"name": "legs", "shape": "box", "size": [0.1, 0.48, 0.12], "pos": [0.08, 0.24, 0], "mat": "void", "mirror": "x"},
+    {"name": "chest", "shape": "box", "size": [0.3, 0.28, 0.2], "pos": [0, 0.68, 0], "mat": "ivory", "bevel": 0.05},
+    {"name": "team sash", "shape": "box", "size": [0.08, 0.26, 0.03], "pos": [0, 0.7, 0.1], "rot": [0, 0, 30], "mat": "team"},
+    {"name": "arms", "shape": "box", "size": [0.07, 0.24, 0.08], "pos": [0.2, 0.62, 0.04], "mat": "void", "mirror": "x"},
+    {"name": "head", "shape": "sphere", "radius": 0.09, "segments": 10, "pos": [0, 0.9, 0.01], "scale": [0.9, 1.1, 1.1], "mat": "gold"},
+    {"name": "glaive disc", "shape": "torus", "radius": 0.16, "tube": 0.03, "segments": 20, "pos": [0.24, 0.95, -0.05], "rot": [60, 0, 20], "mat": "psi"},
+    {"name": "glaive hub", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0.24, 0.95, -0.05], "mat": "gold"}
+  ],
+  "detail": []
+}

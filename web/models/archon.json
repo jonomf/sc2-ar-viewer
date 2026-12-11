@@ -1,0 +1,16 @@
+{
+  "name": "archon",
+  "kind": "unit",
+  "group": "protoss-unit",
+  "footprint": 2,
+  "radius": 1.0,
+  "notes": "Towering ball of psionic energy around a dark core, with orbiting rings.",
+  "parts": [
+    {"name": "energy", "shape": "sphere", "radius": 0.75, "segments": 20, "pos": [0, 1.0, 0], "mat": "psi"},
+    {"name": "core", "shape": "sphere", "radius": 0.3, "segments": 12, "pos": [0, 1.0, 0], "mat": "voidglow"},
+    {"name": "ring A", "shape": "torus", "radius": 0.9, "tube": 0.04, "segments": 32, "pos": [0, 1.0, 0], "rot": [70, 0, 0], "mat": "gold"},
+    {"name": "ring B", "shape": "torus", "radius": 0.9, "tube": 0.04, "segments": 32, "pos": [0, 1.0, 0], "rot": [70, 0, 90], "mat": "team"},
+    {"name": "tendrils", "shape": "cone", "radius": 0.25, "height": 0.5, "pos": [0, 0.25, 0], "rot": [180, 0, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

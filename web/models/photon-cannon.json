@@ -1,0 +1,15 @@
+{
+  "name": "photon-cannon",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 2,
+  "notes": "Glowing orb cradled by three gold claws on an ivory pedestal.",
+  "parts": [
+    {"name": "base", "shape": "cylinder", "radius": 0.7, "radiusTop": 0.5, "height": 0.3, "segments": 8, "pos": [0, 0.15, 0], "rot": [0, 22.5, 0], "mat": "gold"},
+    {"name": "pedestal", "shape": "cylinder", "radius": 0.3, "radiusTop": 0.4, "height": 0.4, "segments": 10, "pos": [0, 0.5, 0], "mat": "ivory"},
+    {"name": "team ring", "shape": "torus", "radius": 0.38, "tube": 0.05, "segments": 16, "pos": [0, 0.62, 0], "mat": "team"},
+    {"name": "claws", "shape": "cone", "radius": 0.08, "height": 0.6, "pos": [0.32, 1.0, 0], "rot": [0, 0, 25], "mat": "gold", "radial": 3},
+    {"name": "orb", "shape": "sphere", "radius": 0.3, "segments": 14, "pos": [0, 1.05, 0], "mat": "psi"}
+  ],
+  "detail": []
+}

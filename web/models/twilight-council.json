@@ -1,0 +1,17 @@
+{
+  "name": "twilight-council",
+  "kind": "building",
+  "group": "protoss-building",
+  "footprint": 3,
+  "notes": "Hexagonal spire wrapped in floating gold rings, ringed by four glowing pods.",
+  "parts": [
+    {"name": "base", "shape": "box", "size": [2.2, 0.3, 2.2], "pos": [0, 0.15, 0], "mat": "gold", "bevel": 0.05},
+    {"name": "spire", "shape": "cylinder", "radius": 0.55, "radiusTop": 0.3, "height": 2.0, "segments": 6, "pos": [0, 1.3, 0], "mat": "ivory"},
+    {"name": "team plates", "shape": "box", "size": [0.3, 0.5, 0.05], "pos": [0, 0.9, 0.47], "mat": "team", "radial": 3},
+    {"name": "rings", "shape": "torus", "radius": 0.72, "tube": 0.05, "segments": 24, "pos": [0, 1.2, 0], "mat": "gold", "repeat": {"count": 3, "step": [0, 0.5, 0]}},
+    {"name": "crystal", "shape": "cone", "radius": 0.25, "height": 0.6, "segments": 4, "pos": [0, 2.6, 0], "mat": "psi"},
+    {"name": "pods", "shape": "sphere", "radius": 0.3, "segments": 12, "pos": [0.85, 0.55, 0], "rot": [0, 45, 0], "scale": [1, 0.7, 1], "mat": "ivory", "radial": 4},
+    {"name": "pod lights", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0.85, 0.75, 0], "mat": "psi", "radial": 4}
+  ],
+  "detail": []
+}
