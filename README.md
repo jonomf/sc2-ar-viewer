@@ -69,13 +69,14 @@ The screen streams peer-to-peer over your home network (WebRTC), with no outside
 
 **Testing MR on the desktop:** open http://localhost:8080/?emulate=1. This loads Meta's IWER, which emulates a Quest 3 in a normal browser.
 
-## Live games (not working yet)
-`--live` creates a game against the built-in AI. You play as the participant: realtime by default, so you can also play in the SC2 window while the viewer mirrors the game and sends commands. Every map tried so far makes SC2 answer `create_game: MissingMap`:
-- loading by Battle.net name (`Acropolis LE`)
-- the cached Acropolis map file
-- a ladder map from Blizzard's API map packs, placed in `C:\Program Files (x86)\StarCraft II\Maps`
+## Live games (blocked by SC2 5.0.17)
+`--live` creates a game against the built-in AI (e.g. `{"args": ["--live", "--map", "Simple64", "--race", "terran", "--ai-race", "zerg", "--difficulty", "VeryEasy"]}`). Maps are found anywhere under `StarCraft II\Maps` (Blizzard's map packs unzip into nested folders), and the map file is sent along with the request.
 
-The next thing to try is Blizzard's official API map packs from the s2client-proto page. Downloading one means agreeing to Blizzard's AI/ML license; it then gets unzipped into that `Maps` folder.
+On this PC's SC2 (5.0.17, build 98745), every `create_game` fails with `MissingMap`. That covers the API map packs, maps SC2 itself lists as available, Battle.net map names, two API players with no built-in AI, and launching with the matching data version. Replays work fine. Reports elsewhere point to recent Windows builds having broken offline game creation; older builds (5.0.14) reportedly work.
+
+Live mode therefore tries every installed build that has an executable, newest first, each with its data version read from your replays. Your older `Versions\Base*` folders are empty placeholders; SC2 downloads a build when you open a replay that needs it. **To unblock:** open an old replay from patch 5.0.14 in StarCraft II, e.g. `Acropolis LE (300).SC2Replay`, and let it download. After that, live mode should pick up that build by itself.
+
+Diagnostics: `--diag-maps` shows the maps SC2 sees and tries several ways of loading one. `--diag-builds` tries a live game on each installed build. Both log to `logs/` and then idle.
 
 ## Performance notes
 - Every model has a full-detail and a cheap version. A unit uses the full one only when it's big in your view (leaning in, or close in room scale).

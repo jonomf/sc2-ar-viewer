@@ -51,6 +51,13 @@ def _protocol(build):
     return mod
 
 
+def build_info(path):
+    """(base build, data version hex) from a replay's header: what SC2 needs to launch that build."""
+    archive = mpyq.MPQArchive(path)
+    h = _protocol(10 ** 9).decode_replay_header(archive.header["user_data_header"]["content"])
+    return h["m_version"]["m_baseBuild"], h.get("m_ngdpRootKey", {}).get("m_data", b"").hex().upper() or None
+
+
 def _name(v):
     return v.decode("utf-8", "replace") if isinstance(v, bytes) else v
 

@@ -10,3 +10,4 @@ certs/
 maps/
 _to_delete/
 *.bundle
+sc2temp/

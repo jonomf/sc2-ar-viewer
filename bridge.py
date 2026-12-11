@@ -257,7 +257,7 @@ class SC2:
         exe = os.path.join(vers[build], "SC2_x64.exe")
         args = [exe, "-listen", "127.0.0.1", "-port", str(self.port),
                 "-displayMode", "0", "-windowwidth", "1024", "-windowheight", "768",
-                "-dataDir", self.root, "-tempDir", tempfile.mkdtemp(prefix="sc2viz_")]
+                "-dataDir", self.root, "-tempDir", self.temp_dir()]
         if data_version:
             args += ["-dataVersion", data_version]
         log(f"launching SC2 build {build} on port {self.port}")
@@ -274,6 +274,14 @@ class SC2:
             except OSError:
                 await asyncio.sleep(0.5)
         sys.exit("Timed out connecting to SC2")
+
+    def temp_dir(self):
+        # SC2_TEMP=project: keep SC2's temp files in sc2temp/ (diagnostics); else a fresh system temp folder
+        if os.environ.get("SC2_TEMP") == "project":
+            d = os.path.join(HERE, "sc2temp", time.strftime("%H%M%S"))
+            os.makedirs(d, exist_ok=True)
+            return d
+        return tempfile.mkdtemp(prefix="sc2viz_")
 
     async def req(self, **kw):
         sc = self.sc
@@ -315,7 +323,7 @@ def list_replays(limit=60):
     return [{"path": f, "name": os.path.splitext(os.path.basename(f))[0], "kb": os.path.getsize(f) // 1024} for f in files]
 
 
-def find_newest_replay():
+def all_replays():
     home = os.path.expanduser("~")
     pats = [
         os.path.join(home, "Documents", "StarCraft II", "Accounts", "**", "*.SC2Replay"),
@@ -326,9 +334,12 @@ def find_newest_replay():
     files = []
     for p in pats:
         files += glob.glob(p, recursive=True)
-    if not files:
-        return None
-    return max(files, key=os.path.getmtime)
+    return files
+
+
+def find_newest_replay():
+    files = all_replays()
+    return max(files, key=os.path.getmtime) if files else None
 
 
 def decode_grid(img, w, h):
@@ -686,18 +697,36 @@ async def run_live(hub, args):
         await hub.broadcast({"type": "error", "message": msg})
         sys.exit(msg)
     log(f"map file: Maps\\{map_rel}")
+    # SC2 5.0.17 (build 98745) refuses every create_game with MissingMap, even for maps it lists and
+    # with the map bytes sent (replays are fine). Older builds may still host games, so try each
+    # installed build that has an executable, newest first, with its data version from a replay.
+    dvs = await asyncio.to_thread(data_versions)
+    vers = game.versions()
+    builds = [b for b in sorted(vers, reverse=True) if os.path.exists(os.path.join(vers[b], "SC2_x64.exe"))]
+    working = None
     try:
         while True:
-            await game.launch()
             req = sc.RequestCreateGame(realtime=args.realtime, disable_fog=args.nofog)
             req.player_setup.add(type=sc.PlayerType.Value("Participant"), race=race, player_name=args.name)
             req.player_setup.add(type=sc.PlayerType.Value("Computer"), race=ai_race, difficulty=diff)
             req.local_map.map_path = map_rel
             with open(map_abs, "rb") as f:   # also send the bytes, as pysc2 does: works whatever SC2 thinks of the path
                 req.local_map.map_data = f.read()
-            r = (await game.req(create_game=req)).create_game
-            if r.error:
-                msg = f"create_game failed: {sc.ResponseCreateGame.Error.Name(r.error)} {r.error_details}"
+            errors = []
+            for b in ([working] if working else builds):
+                await game.launch(b, None if b == max(vers) else dvs.get(b))
+                r = (await game.req(create_game=req)).create_game
+                if not r.error:
+                    working = b
+                    break
+                errors.append(f"build {b}: {sc.ResponseCreateGame.Error.Name(r.error)}")
+                log(f"create_game on build {b} failed: {sc.ResponseCreateGame.Error.Name(r.error)} {r.error_details}")
+            else:
+                old = REPLAY_FOR_BUILD.get(93333) or REPLAY_FOR_BUILD.get(94137)
+                msg = ("Live games don't work on this SC2 install yet: " + "; ".join(errors) +
+                       ". SC2 5.0.17 can't create games through its API. Opening an older replay in StarCraft II "
+                       "(one from patch 5.0.14" + (f", e.g. {old}" if old else "") + ") downloads an older build, "
+                       "which live mode will then use.")
                 await hub.broadcast({"type": "error", "message": msg})
                 sys.exit(msg)
             opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
@@ -722,6 +751,184 @@ async def run_live(hub, args):
             await asyncio.sleep(8 if reason == "ended" else 1)
     finally:
         await game.close()
+
+
+async def run_diag_maps(hub, args):
+    """One-off: what maps can SC2 see, and which ways of asking for one does create_game accept?"""
+    sc, data_pb2, common_pb2 = load_proto()
+    game = SC2(args.sc2, args.sc2_port)
+    game.sc = sc
+    maps_dir = os.path.join(args.sc2, "Maps")
+    rel, ab = resolve_map(args.map, args.sc2)
+    log(f"diag: map {args.map!r} -> rel={rel!r} abs={ab!r}")
+    import shutil
+    flat = os.path.join(maps_dir, os.path.basename(ab))
+    if not os.path.exists(flat):
+        shutil.copyfile(ab, flat)
+    with open(ab, "rb") as f:
+        data = f.read()
+    variants = [
+        ("rel backslash", rel, None), ("rel forward slash", rel.replace("\\", "/"), None), ("absolute", ab, None),
+        ("flat copy in Maps", os.path.basename(ab), None), ("rel + data", rel.replace("\\", "/"), data),
+        ("basename + data", os.path.basename(ab), data), ("battlenet name", None, None),
+    ]
+    os.environ["SC2_TEMP"] = "project"
+    variants = variants[:1] + variants[4:5] + variants[-1:]       # one path, one with data, then Battle.net names
+    try:
+        await game.launch()
+        if getattr(args, "diag_dataversion", False):
+            # same build as the newest replay: use its data version, as replays do
+            rp = find_newest_replay()
+            info = (await game.req(replay_info=sc.RequestReplayInfo(replay_path=rp))).replay_info
+            log(f"diag: relaunching with dataVersion {info.data_version} (from {os.path.basename(rp)}, build {info.base_build})")
+            await game.launch(info.base_build, info.data_version)
+        try:
+            am = (await game.req(available_maps=sc.RequestAvailableMaps())).available_maps
+            log(f"diag: SC2 sees {len(am.local_map_paths)} local maps: {list(am.local_map_paths)[:12]}")
+            log(f"diag: and {len(am.battlenet_map_names)} Battle.net maps: {list(am.battlenet_map_names)}")
+            bn = [n for n in am.battlenet_map_names if n in ("Acropolis LE",)] + list(am.battlenet_map_names)[-2:]
+            variants[-1:] = [("battlenet " + n, "BN:" + n, None) for n in bn]
+        except Exception as e:
+            log(f"diag: available_maps failed: {e}")
+        for name, path, dat in variants:
+            req = sc.RequestCreateGame(realtime=False)
+            req.player_setup.add(type=sc.PlayerType.Value("Participant"), race=common_pb2.Race.Value("Terran"))
+            req.player_setup.add(type=sc.PlayerType.Value("Computer"), race=common_pb2.Race.Value("Zerg"),
+                                 difficulty=sc.Difficulty.Value("VeryEasy"))
+            if path is None or path.startswith("BN:"):
+                req.battlenet_map_name = path[3:] if path else os.path.splitext(os.path.basename(ab))[0]
+            else:
+                req.local_map.map_path = path
+                if dat:
+                    req.local_map.map_data = dat
+            try:
+                r = await game.req(create_game=req)
+                err = r.create_game.error
+                log(f"diag: {name:20s} -> " + ("OK" if not err else f"{sc.ResponseCreateGame.Error.Name(err)} {r.create_game.error_details}")
+                    + f"  (status {sc.Status.Name(r.status)})")
+                if not err:
+                    break
+                if r.status == sc.Status.Value("init_game"):
+                    # the game exists despite the error? try joining it
+                    opts = sc.InterfaceOptions(raw=True)
+                    try:
+                        j = await asyncio.wait_for(game.req(join_game=sc.RequestJoinGame(race=common_pb2.Race.Value("Terran"), options=opts)), 90)
+                        jerr = j.join_game.error
+                        log(f"diag:   join anyway -> " + ("OK, player %d (status %s)" % (j.join_game.player_id, sc.Status.Name(j.status)) if not jerr
+                                                       else f"{sc.ResponseJoinGame.Error.Name(jerr)} {j.join_game.error_details}"))
+                        if not jerr:
+                            gi = (await game.req(game_info=sc.RequestGameInfo())).game_info
+                            log(f"diag:   in game on {gi.map_name} ({gi.start_raw.map_size.x}x{gi.start_raw.map_size.y})")
+                            break
+                    except Exception as e:
+                        log(f"diag:   join anyway -> exception {e}")
+                    await game.launch()
+            except Exception as e:
+                log(f"diag: {name:20s} -> exception {e}")
+                await game.launch()
+    finally:
+        await game.close()
+    log("diag: done. Waiting for a code or control.json change.")
+    while True:
+        await asyncio.sleep(3600)
+
+
+REPLAY_FOR_BUILD = {}   # base build -> one replay recorded on it
+
+
+def data_versions():
+    """base build -> data version, read from the headers of replays on this PC."""
+    import replay_events
+    out = {}
+    for p in sorted(all_replays(), key=os.path.getmtime, reverse=True):
+        try:
+            b, dv = replay_events.build_info(p)
+            if dv and b not in out:
+                out[b] = dv
+                REPLAY_FOR_BUILD[b] = p
+        except Exception:
+            pass
+    return out
+
+
+async def try_live_build(game, sc, common_pb2, build, dv, map_rel, map_abs):
+    """Launch one SC2 build and try to start a game vs the AI. Returns None if it worked, else the error."""
+    await game.launch(build, dv)
+    req = sc.RequestCreateGame(realtime=False)
+    req.player_setup.add(type=sc.PlayerType.Value("Participant"), race=common_pb2.Race.Value("Terran"))
+    req.player_setup.add(type=sc.PlayerType.Value("Computer"), race=common_pb2.Race.Value("Zerg"),
+                         difficulty=sc.Difficulty.Value("VeryEasy"))
+    req.local_map.map_path = map_rel
+    with open(map_abs, "rb") as f:
+        req.local_map.map_data = f.read()
+    r = await game.req(create_game=req)
+    if r.create_game.error:
+        return f"create_game {sc.ResponseCreateGame.Error.Name(r.create_game.error)}"
+    j = await game.req(join_game=sc.RequestJoinGame(race=common_pb2.Race.Value("Terran"), options=sc.InterfaceOptions(raw=True)))
+    if j.join_game.error:
+        return f"join_game {sc.ResponseJoinGame.Error.Name(j.join_game.error)}"
+    await game.req(step=sc.RequestStep(count=22))
+    o = await game.req(observation=sc.RequestObservation())
+    log(f"diag:   build {build}: in game, loop {o.observation.observation.game_loop}, {len(o.observation.observation.raw_data.units)} units")
+    return None
+
+
+async def diag_two_clients(sc, common_pb2, args, map_rel, map_abs):
+    """Two API players, no built-in AI: does create_game work then?"""
+    host, guest = SC2(args.sc2, args.sc2_port), SC2(args.sc2, args.sc2_port + 1)
+    host.sc = guest.sc = sc
+    try:
+        await host.launch(); await guest.launch()
+        req = sc.RequestCreateGame(realtime=False)
+        req.player_setup.add(type=sc.PlayerType.Value("Participant"))
+        req.player_setup.add(type=sc.PlayerType.Value("Participant"))
+        req.local_map.map_path = map_rel
+        with open(map_abs, "rb") as f:
+            req.local_map.map_data = f.read()
+        r = await host.req(create_game=req)
+        if r.create_game.error:
+            return f"create_game {sc.ResponseCreateGame.Error.Name(r.create_game.error)}"
+        ports = dict(shared_port=args.sc2_port + 10)
+        def jreq():
+            j = sc.RequestJoinGame(race=common_pb2.Race.Value("Terran"), options=sc.InterfaceOptions(raw=True))
+            j.shared_port = args.sc2_port + 10
+            j.server_ports.game_port, j.server_ports.base_port = args.sc2_port + 11, args.sc2_port + 12
+            c = j.client_ports.add(); c.game_port, c.base_port = args.sc2_port + 13, args.sc2_port + 14
+            return j
+        jh, jg = await asyncio.gather(host.req(join_game=jreq()), guest.req(join_game=jreq()))
+        if jh.join_game.error or jg.join_game.error:
+            return f"join {jh.join_game.error} / {jg.join_game.error}"
+        await asyncio.gather(host.req(step=sc.RequestStep(count=22)), guest.req(step=sc.RequestStep(count=22)))
+        o = await host.req(observation=sc.RequestObservation())
+        return f"WORKS: loop {o.observation.observation.game_loop}, {len(o.observation.observation.raw_data.units)} units"
+    except Exception as e:
+        return f"exception {e}"
+    finally:
+        await host.close(); await guest.close()
+
+
+async def run_diag_builds(hub, args):
+    """Which installed SC2 builds can host a live game vs the AI?"""
+    sc, data_pb2, common_pb2 = load_proto()
+    game = SC2(args.sc2, args.sc2_port)
+    game.sc = sc
+    map_rel, map_abs = resolve_map(args.map, args.sc2)
+    dvs = await asyncio.to_thread(data_versions)
+    log(f"diag: data versions from replays: {dvs}")
+    log("diag: two API players (no built-in AI): " + await asyncio.wait_for(diag_two_clients(sc, common_pb2, args, map_rel, map_abs), 180))
+    builds = [b for b in sorted(game.versions(), reverse=True) if os.path.exists(os.path.join(game.versions()[b], "SC2_x64.exe"))]
+    log(f"diag: installed builds (with an executable): {builds}")
+    for b in builds:
+        dv = dvs.get(b)
+        try:
+            err = await asyncio.wait_for(try_live_build(game, sc, common_pb2, b, dv, map_rel, map_abs), 120)
+        except Exception as e:
+            err = f"exception {e}"
+        log(f"diag: build {b} (dataVersion {dv or 'none'}): " + ("WORKS" if err is None else err))
+    await game.close()
+    log("diag: done. Waiting for a code or control.json change.")
+    while True:
+        await asyncio.sleep(3600)
 
 
 # --------------------------------------------------------------------------
@@ -932,6 +1139,9 @@ async def main():
     ap.add_argument("--demo", action="store_true", help="fake data, no SC2 needed")
     ap.add_argument("--demo-replay", action="store_true", help="with --demo: pretend to be a replay (timeline + replay list)")
     ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
+    ap.add_argument("--diag-maps", action="store_true", help="test which ways of loading a map SC2 accepts, then idle")
+    ap.add_argument("--diag-builds", action="store_true", help="test which installed SC2 builds can host a live game, then idle")
+    ap.add_argument("--diag-dataversion", action="store_true", help="with --diag-maps: launch with the newest replay's data version")
     ap.add_argument("--map", default="Acropolis LE", help="live: Battle.net map name or path to a .SC2Map")
     ap.add_argument("--race", default="zerg", help="live: your race")
     ap.add_argument("--ai-race", default="random", help="live: AI race")
@@ -960,7 +1170,11 @@ async def main():
             await stack.enter_async_context(
                 ws_serve(hub.handler, "0.0.0.0", args.https_port, max_size=None, process_request=serve_static, ssl=tls))
             log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
-        if args.demo:
+        if args.diag_builds:
+            await run_diag_builds(hub, args)
+        elif args.diag_maps:
+            await run_diag_maps(hub, args)
+        elif args.demo:
             await run_demo(hub, args)
         elif args.live:
             await run_live(hub, args)
