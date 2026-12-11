@@ -40,6 +40,15 @@ Headset controls:
   - tap the ground or an enemy to move or attack
   - A selects your army, B clears the selection
 
+**Playing on the PC screen inside MR (one scene, no app switching):**
+1. On the PC, open http://localhost:8080/cast.html (or click "Share this PC's screen to the headset" in the viewer). Click **Choose screen or window…** and pick SC2 or your whole screen. Keep that tab open.
+2. In the headset, enter MR as usual. The PC screen appears as a panel about 1.3 m in front of you.
+3. Point at the panel and squeeze grip, pull the trigger or pinch to grab it and move it. While holding it, push the stick up or down to resize it. It turns to face you when you let go.
+4. Your mouse and keyboard keep controlling the PC. Your hands or controllers control the board at the same time.
+5. **Right stick click** switches between tabletop and room scale (the map about 14 m across, centered on you). Left stick click places the board again.
+
+The screen streams peer-to-peer over your home network (WebRTC), with no outside servers. Audio is off by default; tick "include system audio" on the share page to send it.
+
 **If the Quest can't load the page:** Windows Firewall may be blocking Python. Allow `python.exe` on *private* networks (Windows Security → Firewall → Allow an app). Another option is USB plus `adb reverse tcp:8080 tcp:8080`, then open http://localhost:8080 in the Quest Browser. localhost counts as secure, so WebXR works there without the certificate.
 
 **Testing MR on the desktop:** open http://localhost:8080/?emulate=1. This loads Meta's IWER, which emulates a Quest 3 in a normal browser.
@@ -57,5 +66,6 @@ The next thing to try is Blizzard's official API map packs from the s2client-pro
 - `supervisor.py`: keeps the bridge running and restarts it when code or `control.json` changes.
 - `web/main.js`: the scene, terrain mesh, instanced units, HUD and network code.
 - `web/command.js`: selection and commands (desktop input, plus picking helpers used in XR).
-- `web/xr.js`: the WebXR session, table placement, grab/scale, in-headset HUD and XR commanding.
+- `web/xr.js`: the WebXR session, table placement, grab/scale, room scale, in-headset HUD, XR commanding and the screen panel.
+- `web/cast.html` + `web/screen.js`: stream the PC screen to the headset and show it as a panel in the scene.
 - `certs/`: the self-signed certificate for :8443 (covers 10.0.0.14, localhost and jauron).

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { setupXR } from "./xr.js";
 import { setupCommands } from "./command.js";
+import { setupScreen } from "./screen.js";
 import { buildModel, makeMaterial, modelScale, watchModels, TEAM_MAT } from "./modelkit.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
@@ -387,10 +388,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 let ws;
 function connect() {
   ws = new WebSocket(WS_URL);
-  ws.onopen = () => { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; };
+  ws.onopen = () => { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; if (typeof screen !== "undefined") screen.onOpen(); };
   ws.onclose = () => { $("status").textContent = `disconnected · retrying ${WS_URL}`; $("status").className = "bad"; setTimeout(connect, 1500); };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
+    if (msg.type === "rtc" || msg.type === "hello") { if (typeof screen !== "undefined") screen.onMessage(msg); return; }
     switch (msg.type) {
       case "meta":
         meta = msg; $("mapname").textContent = msg.map; updateHud();
@@ -462,16 +464,19 @@ const cmd = setupCommands({
   renderer, camera, world, controls, selected, units, send, scene,
   meta: () => meta, types: () => types, current: () => current, terrain: () => terrainMesh,
 });
+const screen = setupScreen({ scene, renderer, send });
+if (ws?.readyState === 1) screen.onOpen();
 const SPEEDS = [0.5, 1, 2, 4, 8];
 let speed = 1, paused = false;
 const xr = setupXR({
-  renderer, scene, board, camera, cmd, selected, world,
+  renderer, scene, board, camera, cmd, selected, world, screen,
   mapSize: () => mapSize,
   send,
   cycleSpeed: () => send({ cmd: "speed", value: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] }),
   hudInfo,
   seekBy: (sec) => { if (meta?.source === "replay") send({ cmd: "seek", loop: Math.max(0, Math.round(lastLoop + sec * LOOPS_PER_SEC)) }); },
   onXR: (on) => {
+    screen.onXR(on);
     // in XR, three.js passes camera.near/far to the headset as depthNear/depthFar (metres): 5 mm lets you lean right in
     camera.near = on ? 0.005 : 0.02; camera.far = on ? 100 : 2000; camera.updateProjectionMatrix();
     document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
@@ -496,8 +501,9 @@ renderer.setAnimationLoop((t, frame) => {
   if (!xr.presenting) controls.update();
   xr.update(frame);
   cmd.update();
+  screen.update();
   updateSun();
   render();
   renderer.render(scene, camera);
 });
-window.__sc2 = { units, layers, board, xr, cmd, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { units, layers, board, xr, cmd, screen, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

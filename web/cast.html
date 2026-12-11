@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC2 Miniature · Share screen to headset</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0d12; color: #d8dde6; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid; place-items: center; min-height: 100vh; }
+  main { width: min(720px, 92vw); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { color: #aab3c2; margin: 4px 0 14px; }
+  button { background: #2f4a7a; color: #fff; border: 1px solid #4a6db0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+  button.secondary { background: #1b2130; border-color: #2c3446; color: #d8dde6; }
+  video { width: 100%; border-radius: 10px; background: #000; margin-top: 14px; aspect-ratio: 16/9; }
+  #status { margin-top: 10px; color: #8b95a7; font-variant-numeric: tabular-nums; }
+  .ok { color: #3fb950; } .bad { color: #f85149; }
+  label { color: #aab3c2; margin-left: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Share this PC's screen to the headset</h1>
+  <p>Pick the SC2 window (or your whole screen). Then, in the headset, open the viewer and enter MR: the screen shows up as a panel you can grab, move and resize.
+     Keep this tab open while playing. Your mouse and keyboard keep controlling the PC as usual.</p>
+  <button id="start">Choose screen or window…</button>
+  <button id="stop" class="secondary" hidden>Stop sharing</button>
+  <label><input type="checkbox" id="audio"> include system audio</label>
+  <video id="preview" muted playsinline autoplay></video>
+  <div id="status">Not sharing.</div>
+</main>
+<script>
+const params = new URLSearchParams(location.search);
+const TEST = params.has("test");           // ?test=1 streams an animated test pattern instead of the screen
+const $ = (id) => document.getElementById(id);
+let ws, stream = null;
+const peers = new Map();                   // viewer id -> RTCPeerConnection
+
+function send(o) { if (ws?.readyState === 1) ws.send(JSON.stringify({ cmd: "rtc", ...o })); }
+function status() {
+  const live = [...peers.values()].filter((p) => p.connectionState === "connected").length;
+  const conn = ws?.readyState === 1 ? '<span class="ok">bridge connected</span>' : '<span class="bad">bridge disconnected</span>';
+  const st = stream ? `sharing ${stream.getVideoTracks()[0]?.getSettings().width || "?"}×${stream.getVideoTracks()[0]?.getSettings().height || "?"}` : "not sharing";
+  $("status").innerHTML = `${conn} · ${st} · ${live} headset${live === 1 ? "" : "s"} watching`;
+}
+setInterval(status, 1000);
+
+function connectWs() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => { status(); if (stream) send({ kind: "caster-ready" }); };
+  ws.onclose = () => { status(); setTimeout(connectWs, 1500); };
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type !== "rtc") return;
+    if (msg.kind === "viewer-hello" && stream) offerTo(msg.from);
+    else if (msg.kind === "answer") await peers.get(msg.from)?.setRemoteDescription(msg.sdp);
+    else if (msg.kind === "ice") { try { await peers.get(msg.from)?.addIceCandidate(msg.candidate); } catch {} }
+    else if (msg.kind === "bye") { peers.get(msg.from)?.close(); peers.delete(msg.from); }
+  };
+}
+connectWs();
+
+async function offerTo(id) {
+  peers.get(id)?.close();
+  const pc = new RTCPeerConnection({ iceServers: [] });   // same home network: no STUN/TURN needed
+  peers.set(id, pc);
+  for (const t of stream.getTracks()) pc.addTrack(t, stream);
+  pc.onicecandidate = (e) => e.candidate && send({ to: id, kind: "ice", candidate: e.candidate });
+  pc.onconnectionstatechange = () => {
+    status();
+    if (pc.connectionState !== "connected") return;
+    // generous bitrate for a crisp game picture on a LAN; keep the frame rate up
+    for (const s of pc.getSenders()) if (s.track?.kind === "video") {
+      const p = s.getParameters();
+      if (!p.encodings?.length) continue;
+      p.encodings[0].maxBitrate = 15_000_000;
+      p.encodings[0].maxFramerate = 60;
+      p.degradationPreference = "maintain-framerate";
+      s.setParameters(p).catch(() => {});
+    }
+  };
+  await pc.setLocalDescription(await pc.createOffer());
+  send({ to: id, kind: "offer", sdp: pc.localDescription });
+}
+
+function testPattern() {
+  const c = document.createElement("canvas"); c.width = 1280; c.height = 720;
+  const g = c.getContext("2d");
+  (function draw(t) {
+    g.fillStyle = "#1d2433"; g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = "#4a8dff"; g.fillRect(((t / 4) % 1400) - 120, 300, 120, 120);
+    g.fillStyle = "#fff"; g.font = "bold 64px system-ui"; g.fillText("SC2 Miniature test pattern", 120, 160);
+    g.font = "48px system-ui"; g.fillText(new Date().toLocaleTimeString(), 120, 600);
+    requestAnimationFrame(draw);
+  })(0);
+  return c.captureStream(30);
+}
+
+$("start").onclick = async () => {
+  try {
+    stream = TEST ? testPattern() : await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: $("audio").checked,
+    });
+  } catch (e) { $("status").textContent = "Sharing was cancelled or blocked: " + e.message; return; }
+  const vt = stream.getVideoTracks()[0];
+  vt.contentHint = "motion";
+  vt.onended = stop;
+  $("preview").srcObject = stream;
+  $("start").hidden = true; $("stop").hidden = false;
+  send({ kind: "caster-ready" });            // headsets already watching will say hello and get an offer
+  status();
+};
+function stop() {
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  for (const pc of peers.values()) pc.close();
+  peers.clear();
+  send({ kind: "caster-stopped" });
+  $("preview").srcObject = null;
+  $("start").hidden = false; $("stop").hidden = true;
+  status();
+}
+$("stop").onclick = stop;
+if (TEST && params.has("auto")) $("start").click();
+window.__cast = { peers, get stream() { return stream; } };
+</script>
+</body>
+</html>

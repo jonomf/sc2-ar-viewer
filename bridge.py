@@ -52,14 +52,22 @@ class Hub:
         self.tags = TagMap()
         self.load_request = None   # replay path to switch to
         self.seek_request = None   # game loop to jump to
+        self.ids = {}              # ws -> small client id (for WebRTC signaling)
+        self.next_id = 1
+        self.last_frame = None     # replayed to new viewers, so a paused game still shows units
 
     async def handler(self, ws):
         self.clients.add(ws)
+        cid = self.ids[ws] = self.next_id
+        self.next_id += 1
         log(f"viewer connected ({len(self.clients)} total)")
         try:
+            await ws.send(json.dumps({"type": "hello", "id": cid}))
             for key in ("replays", "meta", "map", "types"):
                 if key in self.cached:
                     await ws.send(self.cached[key])
+            if self.last_frame:
+                await ws.send(self.last_frame)
             await ws.send(json.dumps(self.state_msg()))
             async for raw in ws:
                 try:
@@ -81,12 +89,27 @@ class Hub:
                     self.restart_requested = True
                 elif cmd == "seek":
                     self.seek_request = int(msg.get("loop", 0))
+                elif cmd == "rtc":
+                    # WebRTC signaling between the PC capture page and headset viewers:
+                    # forward to one client ("to": id) or to everyone else
+                    out = json.dumps({**msg, "type": "rtc", "from": cid})
+                    to = msg.get("to")
+                    for c in list(self.clients):
+                        if c is not ws and (to is None or self.ids.get(c) == to):
+                            try:
+                                await c.send(out)
+                            except Exception:
+                                pass
+                    continue
                 await self.broadcast(self.state_msg())
         except Exception:
             pass
         finally:
             self.clients.discard(ws)
+            self.ids.pop(ws, None)
             log(f"viewer disconnected ({len(self.clients)} total)")
+            # let capture pages drop their connection to this viewer
+            await self.broadcast({"type": "rtc", "kind": "bye", "from": cid})
 
     def state_msg(self):
         return {"type": "state", "paused": self.paused, "speed": self.speed}
@@ -95,6 +118,10 @@ class Hub:
         data = json.dumps(msg, separators=(",", ":"))
         if cache:
             self.cached[msg["type"]] = data
+        if msg.get("type") == "frame":
+            self.last_frame = data
+        elif msg.get("type") == "reset":
+            self.last_frame = None
         dead = []
         for c in list(self.clients):
             try:
