@@ -103,7 +103,9 @@ export async function loadRecording(url, onProgress) {
  */
 // "Acropolis LE (620) · ZvP · 38 min"
 function label(e) {
-  const name = e.map && !e.name.includes(e.map) ? `${e.name} (${e.map})` : e.name;
+  // "Maru vs Rogue · Washout LE" when it's someone else's game; your own keep their replay name
+  const own = (e.players || []).some((p) => p.name === "Jono");
+  const name = e.title && !own ? `${e.title}${e.map ? " · " + e.map : ""}` : e.map && !e.name.includes(e.map) ? `${e.name} (${e.map})` : e.name;
   const races = (e.players || []).map((p) => (p.race || "?")[0]).join("v");
   const min = e.duration ? Math.round(e.duration / 22.4 / 60) + " min" : "";
   return [name, races.length > 2 ? races : "", min].filter(Boolean).join(" · ");

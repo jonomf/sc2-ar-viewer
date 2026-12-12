@@ -340,6 +340,14 @@ def all_replays():
     return files
 
 
+def clean_name(n):
+    """'&lt;RBLN&gt;<sp/>ByuN' -> 'ByuN': unescape, drop the clan tag."""
+    import html
+    import re
+    n = html.unescape((n or "").replace("<sp/>", " ")).strip()
+    return re.sub(r"^<[^>]*>\s*", "", n).strip()
+
+
 def find_newest_replay():
     files = all_replays()
     return max(files, key=os.path.getmtime) if files else None
@@ -582,7 +590,7 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
         players = []
         for p in info.player_info:
             pi = p.player_info
-            players.append({"id": pi.player_id, "name": pi.player_name or f"Player {pi.player_id}",
+            players.append({"id": pi.player_id, "name": clean_name(pi.player_name) or f"Player {pi.player_id}",
                             "race": common_pb2.Race.Name(pi.race_actual or pi.race_requested),
                             "result": sc.Result.Name(p.player_result.result) if p.player_result.result else None})
         await hub.broadcast({"type": "meta", "map": info.map_name, "players": players,
@@ -595,9 +603,14 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
             hub.restart_requested = False
             opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
                                        show_burrowed_shadows=True, raw_crop_to_playable_area=False)
-            await game.req(start_replay=sc.RequestStartReplay(
+            sr = (await game.req(start_replay=sc.RequestStartReplay(
                 replay_path=replay, observed_player_id=1, options=opts,
-                disable_fog=True, realtime=False))
+                disable_fog=True, realtime=False))).start_replay
+            if sr.error:
+                why = sc.ResponseStartReplay.Error.Name(sr.error)
+                hint = (" — SC2 doesn't have this game's map. Play or watch anything on it once in StarCraft II "
+                        "so Battle.net downloads it." if why in ("InvalidMapData", "MissingMap") else "")
+                raise RuntimeError(f"start_replay failed: {why} {sr.error_details}{hint}")
             await send_map_and_types(hub, game, sc, data_pb2, info.map_name)
             await hub.broadcast({"type": "reset"})
             if seek_to:
@@ -944,7 +957,10 @@ async def run_record(hub, args):
     """Play replays through SC2 as fast as it goes and save each as a recording in web/recordings/."""
     import recording
     sc, data_pb2, common_pb2 = load_proto()
-    paths = args.record_replays or [args.replay or find_newest_replay()]
+    paths = []
+    for p in (args.record_replays or [args.replay or find_newest_replay()]):
+        p = os.path.join(HERE, p) if not os.path.isabs(p) else p
+        paths += sorted(glob.glob(os.path.join(p, "*.SC2Replay"))) if os.path.isdir(p) else [p]
     out_dir = os.path.join(WEB, "recordings")
     os.makedirs(out_dir, exist_ok=True)
     game = SC2(args.sc2, args.sc2_port)
@@ -956,22 +972,45 @@ async def run_record(hub, args):
     except Exception:
         index = []
     try:
+        import replay_events
+        installed = game.versions()
         for path in paths:
             path = os.path.abspath(path)
             name = os.path.splitext(os.path.basename(path))[0]
             fname = "".join(c if c.isalnum() or c in "-_" else "_" for c in name) + ".sc2rec"
+            try:
+                rb, _ = replay_events.build_info(path)
+            except Exception as e:
+                log(f"skipping {name}: can't read it ({e})")
+                continue
+            if rb not in installed or not os.path.exists(os.path.join(installed[rb], "SC2_x64.exe")):
+                log(f"skipping {name}: it's from game build {rb}, which isn't installed (open it in StarCraft II once to download that build)")
+                continue
             hub.recorder = recording.Recorder(args.record_step)
             t0 = time.monotonic()
             log(f"recording {name} (every {args.record_step} game loops)…")
-            await play_replay(hub, game, sc, data_pb2, common_pb2, args, path, build)
+            try:
+                await play_replay(hub, game, sc, data_pb2, common_pb2, args, path, build)
+            except Exception as e:
+                log(f"recording {name} failed: {e!r}")
+                hub.recorder = None
+                await game.close()
+                build = await game.launch()
+                continue
             build = game.build
             meta = hub.recorder.messages.get("meta", {})
+            if not hub.recorder.frames:
+                log(f"recording {name} produced no frames (see above); skipped")
+                hub.recorder = None
+                continue
             raw = hub.recorder.save(os.path.join(out_dir, fname), {"replay": os.path.basename(path)})
             size = os.path.getsize(os.path.join(out_dir, fname))
             log(f"saved recordings/{fname}: {len(hub.recorder.frames)} frames, {raw / 1e6:.1f} MB raw, "
                 f"{size / 1e6:.1f} MB on disk, took {time.monotonic() - t0:.0f}s")
+            ps = meta.get("players") or []
+            title = " vs ".join(p.get("name", "?") for p in ps)
             index = [{
-                "file": fname, "name": name, "map": meta.get("map"), "duration": meta.get("duration"),
+                "file": fname, "name": name, "title": title, "map": meta.get("map"), "duration": meta.get("duration"),
                 "players": meta.get("players"), "size": size}] + [e for e in index if e["file"] != fname]   # newest first
             with open(index_path, "w") as f:
                 json.dump(index, f, indent=1)
