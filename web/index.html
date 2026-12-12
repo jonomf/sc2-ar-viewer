@@ -27,7 +27,21 @@
   button.on { background: #2f4a7a; border-color: #4a6db0; }
   #xrnote { font-size: 11px; color: #8b95a7; align-self: center; }
   #xr:not(:disabled) { background: #2f4a7a; border-color: #4a6db0; }
-  body.xr #hud, body.xr #help { display: none; }
+  /* everything 2D lives in #ui: on phones in AR it becomes the WebXR DOM overlay, drawn over the camera */
+  #ui { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud, #pill, #tip { pointer-events: auto; }
+  #tip { pointer-events: none; }
+  body.xr:not(.xr-overlay) #hud, body.xr #help, body.xr:not(.xr-overlay) #pill { display: none; }
+  /* minimized: the panel folds away to a pill (play/pause, clock, open) */
+  #pill { position: fixed; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px;
+    background: rgba(12,15,22,.85); border: 1px solid #222936; border-radius: 999px; backdrop-filter: blur(6px); }
+  #pill button { min-width: 40px; height: 40px; border-radius: 999px; font-size: 16px; padding: 0 10px; }
+  #pillclock { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; padding: 0 4px; }
+  body:not(.hudicon) #pill, body.hudicon #hud { display: none; }
+  #hudmini { float: right; padding: 0 9px; margin: -2px -4px 0 6px; font-size: 15px; line-height: 22px; }
+  #xrctl { display: none; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+  body.xr-overlay #xrctl { display: flex; }
+  body.xr-overlay #xrrow, body.xr-overlay #sharelink { display: none; }
   #hudtoggle { display: none; float: right; padding: 0 8px; margin: -2px -4px 0 8px; font-size: 14px; line-height: 22px; }
   body.rec #sharelink { display: none; }
   /* phones: a compact panel that folds down to map, clock, timeline and playback buttons */
@@ -69,9 +83,11 @@
 </script>
 </head>
 <body>
+<div id="ui">
 <div id="perf" hidden></div>
+<div id="pill"><button id="pillplay" title="Pause / play">❚❚</button><span id="pillclock">0:00</span><button id="pillopen" title="Show the panel">☰</button></div>
 <div id="hud">
-  <h1><button id="hudtoggle" title="Show more / less">▾</button><span id="mapname">Waiting for bridge…</span></h1>
+  <h1><button id="hudmini" title="Minimize">–</button><button id="hudtoggle" title="Show more / less">▾</button><span id="mapname">Waiting for bridge…</span></h1>
   <div id="status" class="bad">disconnected</div>
   <div id="players"></div>
   <div id="clock">0:00</div>
@@ -89,12 +105,14 @@
     <button data-speed="8">8×</button>
     <button id="restart">Restart</button>
   </div>
+  <div id="xrctl"><button id="xrexit">Exit AR</button><button id="xrplace">Place board again</button><button id="xrtilt">Tilt: off</button></div>
   <div id="xrrow" class="controls2"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
   <select id="replays" title="Pick a replay"></select>
   <div id="sharelink" style="margin-top:8px;font-size:12px"><a href="cast.html" target="_blank" style="color:#8fb8ff">Share this PC's screen to the headset →</a></div>
 </div>
 <div id="tip"></div>
 <div id="help">Drag to orbit · right-drag to pan · scroll to zoom</div>
+</div>
 <script type="module" src="main.js"></script>
 </body>
 </html>

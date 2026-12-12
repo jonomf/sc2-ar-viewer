@@ -602,6 +602,7 @@ function updateHud() {
   $("eco").textContent = eco ? `⛏ ${eco[0]}   ⛽ ${eco[1]}   ◼ ${eco[2]}/${eco[3]}` : "";
   $("sel").textContent = selected.size ? `${selected.size} selected` : (meta?.you ? "nothing selected" : "");
   $("clock").textContent = (() => { const s = Math.floor(lastLoop / LOOPS_PER_SEC); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; })();
+  $("pillclock").textContent = $("clock").textContent;
   if (!meta) return;
   const counts = {};
   for (const row of current) {
@@ -634,6 +635,9 @@ if (REC !== null) document.body.classList.add("rec");
 // the panel folds down on phones (the ▾ button); starts folded there
 if (matchMedia("(max-width: 640px)").matches) document.body.classList.add("hudmin");
 $("hudtoggle").onclick = () => { const min = document.body.classList.toggle("hudmin"); $("hudtoggle").textContent = min ? "▾" : "▴"; };
+// minimize the panel to a pill (play/pause, clock, open) and back
+$("hudmini").onclick = () => document.body.classList.add("hudicon");
+$("pillopen").onclick = () => document.body.classList.remove("hudicon");
 async function startRecording() {
   $("status").textContent = "loading recordings…"; $("status").className = "";
   try {
@@ -680,6 +684,7 @@ function onMessage(msg) {
       case "state":
         paused = msg.paused; speed = msg.speed;
         $("pause").textContent = msg.paused ? "Play" : "Pause";
+        $("pillplay").textContent = msg.paused ? "▶" : "❚❚";
         document.querySelectorAll("[data-speed]").forEach((b) => b.classList.toggle("on", +b.dataset.speed === msg.speed));
         break;
       case "frame": {
@@ -730,6 +735,7 @@ function drawMarks() {
 }
 $("marks")?.addEventListener("click", (e) => { const m = markers[+e.target.dataset.i]; if (m) send({ cmd: "seek", loop: m.loop }); });
 $("pause").onclick = () => send({ cmd: "pause" });
+$("pillplay").onclick = () => send({ cmd: "pause" });
 $("restart").onclick = () => send({ cmd: "restart" });
 let scrubbing = false;
 $("timeline").addEventListener("input", () => { scrubbing = true; const s = Math.floor($("timeline").value / LOOPS_PER_SEC); $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; });
@@ -766,6 +772,11 @@ const xr = setupXR({
     camera.near = on ? 0.005 : 0.02; camera.far = on ? 100 : 2000; camera.updateProjectionMatrix();
     document.body.classList.toggle("xr", on); sun.shadow.mapSize.set(on ? 1024 : 2048, on ? 1024 : 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; },
 });
+
+// AR on a phone: the 2D panel's own controls for the session
+$("xrexit").onclick = () => xr.exit();
+$("xrplace").onclick = () => { xr.placeAgain(); document.body.classList.add("hudicon"); };
+$("xrtilt").onclick = () => { xr.setTilt(!xr.tilt); $("xrtilt").textContent = `Tilt: ${xr.tilt ? "on" : "off"}`; };
 
 function hudInfo() {
   const counts = {};

@@ -34,6 +34,7 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 - **Hands and controllers (MR):** drawn minimally: a dot per finger joint with thin bones (thumb and index tips turn cyan when pinching), or a thin ring and a pointer dot per controller (it brightens with the trigger).
 - **Resizing the PC screen:** grab it with both hands and spread or pinch them; twist to turn it. With one hand, the thumbstick still works.
 - **Layout memory (MR):** the board, its size, tilt, the info panel and the PC screen come back where you left them. On Quest this uses a persistent spatial anchor, so the board reappears in the same spot in your room. Left stick click places it somewhere new.
+- **Phones and tablets:** the panel folds (▾) and minimizes (–) to a pill with play/pause, the clock and ☰ to bring it back. In AR on a phone, the 2D panel is laid over the camera view (WebXR DOM overlay) in place of the 3D panel, starting minimized, with Exit AR, Place board again and Tilt buttons. Taps on it don't reach the AR scene.
 - **Troubleshooting switches** (add to the address, combine with `&`): `?shadows=off` or `?shadows=alt` (refresh every other frame in the headset); `?lod=near` (always full detail) or `?lod=far` (always cheap).
 - **Frame rate:** add `?perf` to the address (e.g. `https://10.0.0.14:8443/?perf`) to show fps, worst frame time, draw calls and triangles. On the Quest it appears on the info panel.
 

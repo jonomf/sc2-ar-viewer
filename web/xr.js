@@ -114,11 +114,21 @@ export function setupXR(ctx) {
     return h;
   });
 
+  // Phones and tablets: the 2D panel (#ui) is laid over the camera view (WebXR DOM overlay) in place of
+  // the 3D info panel, which is awkward to tap. Headsets keep the 3D panel.
+  const uiRoot = document.getElementById("ui");
+  const handheld = matchMedia("(pointer: coarse)").matches && !/OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
+  let overlayMode = false;
+  // taps on the overlay's buttons must not also act in the AR scene (grab / place / select)
+  uiRoot?.addEventListener("beforexrselect", (e) => { if (e.target.closest?.("#hud, #pill")) e.preventDefault(); });
+
   async function start() {
-    session = await navigator.xr.requestSession(mode, {
+    const opts = {
       requiredFeatures: ["local-floor"],
       optionalFeatures: ["hit-test", "hand-tracking", "bounded-floor", "layers", "anchors"],
-    });
+    };
+    if (handheld && uiRoot) { opts.optionalFeatures.push("dom-overlay"); opts.domOverlay = { root: uiRoot }; }
+    session = await navigator.xr.requestSession(mode, opts);
     await renderer.xr.setSession(session);
     renderer.xr.setFoveation?.(1);
     saved.pos.copy(board.position); saved.quat.copy(board.quaternion); saved.scale.copy(board.scale);
@@ -128,8 +138,11 @@ export function setupXR(ctx) {
     board.quaternion.identity();
     board.position.set(0, 0.8, -0.7);
     placed = false; roomScale = false; hudMoved = false; layoutRestored = false; restoring = null; pinned = null;
-    hud.visible = true;
-    hudNeedsPlacing = true;
+    overlayMode = !!session.domOverlayState;
+    document.body.classList.toggle("xr-overlay", overlayMode);
+    if (overlayMode) document.body.classList.add("hudicon");   // start minimized: keep the camera view clear
+    hud.visible = !overlayMode;
+    hudNeedsPlacing = !overlayMode;
     try {
       const viewer = await session.requestReferenceSpace("viewer");
       hitSource = await session.requestHitTestSource({ space: viewer });
@@ -145,6 +158,7 @@ export function setupXR(ctx) {
     for (const g of grips) g.visible = false;
     handDots.visible = handLines.visible = false;
     session = null; hitSource = null; reticle.visible = false; hud.visible = false; teleMarker.visible = false;
+    overlayMode = false; document.body.classList.remove("xr-overlay");
     board.position.copy(saved.pos); board.quaternion.copy(saved.quat); board.scale.copy(saved.scale);
     scene.background = saved.bg;
     ctx.onXR?.(false);
@@ -930,7 +944,7 @@ export function setupXR(ctx) {
         reticle.visible = true;
       } else reticle.visible = false;
     }
-    if (hudNeedsPlacing) placeHud();
+    if (hudNeedsPlacing && !overlayMode) placeHud();
     if (twoPanel) updateTwoPanel();
     updateBodyViz(frame);
     if (two) updateTwo();
@@ -1032,5 +1046,6 @@ export function setupXR(ctx) {
 
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
-           get teleVisible() { return teleMarker.visible; }, grips, handDots, handLines, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
+           get teleVisible() { return teleMarker.visible; }, get overlay() { return overlayMode; },
+           exit: () => session?.end(), placeAgain: () => { if (roomScale) toggleRoomScale(); placed = false; }, grips, handDots, handLines, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
 }
