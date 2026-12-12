@@ -76,6 +76,14 @@ export async function loadRecording(url, onProgress) {
 /**
  * deliver(msg) receives messages exactly like the websocket handler would. list = recordings/index.json entries.
  */
+// "Acropolis LE (620) · ZvP · 38 min"
+function label(e) {
+  const name = e.map && !e.name.includes(e.map) ? `${e.name} (${e.map})` : e.name;
+  const races = (e.players || []).map((p) => (p.race || "?")[0]).join("v");
+  const min = e.duration ? Math.round(e.duration / 22.4 / 60) + " min" : "";
+  return [name, races.length > 2 ? races : "", min].filter(Boolean).join(" · ");
+}
+
 export function createPlayer({ deliver, list, base, onStatus }) {
   let rec = null, file = null, idx = 0, loop = 0, paused = false, speed = 1, timer = null, lastEmit = 0, lastTick = 0;
   let inspect = new Map();  // id -> time asked
@@ -83,12 +91,12 @@ export function createPlayer({ deliver, list, base, onStatus }) {
 
   async function open(name) {
     stop();
-    onStatus?.(`loading ${name}…`);
+    onStatus?.(`loading ${name}…`, true);
     deliver({ type: "reset" });
-    rec = await loadRecording(base + name, (f) => onStatus?.(`loading ${name}… ${Math.round(f * 100)}%`));
+    rec = await loadRecording(base + name, (f) => onStatus?.(`loading ${name}… ${Math.round(f * 100)}%`, true));
     file = name;
     const h = rec.header;
-    deliver({ type: "replays", replays: list.map((e) => ({ path: e.file, name: e.map && !e.name.includes(e.map) ? `${e.name} (${e.map})` : e.name, kb: Math.round((e.size || 0) / 1024) })) });
+    deliver({ type: "replays", replays: list.map((e) => ({ path: e.file, name: label(e), kb: Math.round((e.size || 0) / 1024) })) });
     if (h.types) deliver(h.types);
     if (h.map) deliver(h.map);
     deliver({ ...(h.meta || {}), type: "meta", source: "replay", realtime: false, you: null, replay: name,

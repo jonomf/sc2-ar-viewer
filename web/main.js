@@ -637,7 +637,7 @@ async function startRecording() {
     const list = await fetch("recordings/index.json", { cache: "no-store" }).then((r) => r.json());
     if (!list.length) throw new Error("recordings/index.json is empty");
     player = createPlayer({ deliver: onMessage, list, base: "recordings/",
-                            onStatus: (t) => { $("status").textContent = t; $("status").className = "ok"; } });
+                            onStatus: (t, loading) => { $("status").textContent = t; $("status").className = "ok"; document.body.classList.toggle("loading", !!loading); } });
     await player.open(list.find((e) => e.file === REC)?.file || list[list.length - 1].file);
   } catch (e) {
     $("status").textContent = "recording: " + e.message; $("status").className = "bad";

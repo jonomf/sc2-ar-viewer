@@ -1,9 +1,8 @@
-# Publishes the recordings viewer (build_static.py) to GitHub Pages on every push to main.
-# One-time setup: repo Settings > Pages > Source: "GitHub Actions".
-name: Pages
+# Optional: publishes the static build (build_static.py) to GitHub Pages. Only needed if Pages is set to
+# Source: "GitHub Actions"; the repo currently uses "Deploy from a branch" (main, root), where the root
+# index.html forwards to web/?rec. Run it by hand from the Actions tab.
+name: Pages (static build)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
