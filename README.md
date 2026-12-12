@@ -31,6 +31,8 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 - **Motion** is drawn about 0.2 s behind the newest frame and blended between frames, so units glide even when frames arrive unevenly.
 - **Camera outline:** the white trapezoid on the board shows roughly what player 1's in-game camera is looking at (in a live game, yours). SC2 reports where the camera points but not its exact footprint, so the shape is the default view's, approximately. Add `?cam=0` to hide it.
 - **Unit details:** hover a unit (desktop) for health, shields, energy, current orders and production. In MR, point at a unit for a floating card; in replays the trigger pins it.
+- **Hands and controllers (MR):** drawn minimally: a dot per finger joint with thin bones (thumb and index tips turn cyan when pinching), or a thin ring and a pointer dot per controller (it brightens with the trigger).
+- **Resizing the PC screen:** grab it with both hands and spread or pinch them; twist to turn it. With one hand, the thumbstick still works.
 - **Layout memory (MR):** the board, its size, tilt, the info panel and the PC screen come back where you left them. On Quest this uses a persistent spatial anchor, so the board reappears in the same spot in your room. Left stick click places it somewhere new.
 - **Troubleshooting switches** (add to the address, combine with `&`): `?shadows=off` or `?shadows=alt` (refresh every other frame in the headset); `?lod=near` (always full detail) or `?lod=far` (always cheap).
 - **Frame rate:** add `?perf` to the address (e.g. `https://10.0.0.14:8443/?perf`) to show fps, worst frame time, draw calls and triangles. On the Quest it appears on the info panel.

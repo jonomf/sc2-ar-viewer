@@ -17,6 +17,8 @@
 //       scale yourself. Your feet stay on the terrain.
 //   - Info panel: play/pause, drag the timeline to seek (replays), "Replays…" opens a paged list (tap one to load),
 //     Room scale and Tilt buttons
+//   - Hands and controllers are drawn minimally: joint dots + bones, or a ring and a pointer dot.
+//   - PC screen: grab it with both hands and spread / pinch to resize it, twist to turn it.
 //   - Info card: point at a unit to see its name, owner, health/shields/energy and orders above it.
 //     In replays, trigger / pinch on a unit pins its card (it follows the unit); again to unpin.
 //   - Layout memory: the board (as a persistent anchor), its size, tilt, the info panel and the PC screen
@@ -137,7 +139,9 @@ export function setupXR(ctx) {
 
   function onEnd() {
     for (const h of hands) { releasePanel(h); h.teleArm = false; h.scrub = false; if (board.parent === h.c) scene.attach(board); h.grabbing = false; h.follow = null; }
-    two = null; roomScale = false; scrubLoop = null; list.mesh.visible = false;
+    two = null; twoPanel = null; roomScale = false; scrubLoop = null; list.mesh.visible = false;
+    for (const g of grips) g.visible = false;
+    handDots.visible = handLines.visible = false;
     session = null; hitSource = null; reticle.visible = false; hud.visible = false; teleMarker.visible = false;
     board.position.copy(saved.pos); board.quaternion.copy(saved.quat); board.scale.copy(saved.scale);
     scene.background = saved.bg;
@@ -165,15 +169,48 @@ export function setupXR(ctx) {
     }
     return best;
   }
+  // Two hands on the PC screen: spread / pinch them to resize it, twist to turn it.
+  let twoPanel = null;   // { a, b, obj, d0, w0, yaw0, q0, off } while both hands hold the screen
+  const handPos = (h, out) => h.c.getWorldPosition(out);
+  const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pMid = new THREE.Vector3();
+  const flatYaw = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   function grabPanel(h, obj) {
+    const other = hands.find((o) => o !== h && o.panel === obj);
+    if (other && obj === screen?.panel) {
+      scene.attach(obj);
+      handPos(other, pA); handPos(h, pB); pMid.addVectors(pA, pB).multiplyScalar(0.5);
+      const yaw0 = flatYaw(pA, pB);
+      twoPanel = { a: other, b: h, obj, d0: Math.max(0.05, pA.distanceTo(pB)), w0: screen.width, yaw0, q0: obj.quaternion.clone(),
+                   off: obj.position.clone().sub(pMid).applyAxisAngle(Y_UP, -yaw0) };
+      h.panel = obj;
+      buzz(h, 0.3, 20); buzz(other, 0.3, 20);
+      return;
+    }
+    if (other) return;             // the info panel: one hand at a time
     h.c.attach(obj);
     h.panel = obj;
     if (obj === hud) hudMoved = true;
+  }
+  function updateTwoPanel() {
+    const t = twoPanel;
+    handPos(t.a, pA); handPos(t.b, pB); pMid.addVectors(pA, pB).multiplyScalar(0.5);
+    const k = Math.max(0.05, pA.distanceTo(pB)) / t.d0, dyaw = flatYaw(pA, pB) - t.yaw0;
+    screen.setWidth(t.w0 * k);
+    t.obj.position.copy(t.off).multiplyScalar(k).applyAxisAngle(Y_UP, t.yaw0 + dyaw).add(pMid);
+    t.obj.quaternion.setFromAxisAngle(Y_UP, dyaw).multiply(t.q0);
   }
   function releasePanel(h) {
     if (!h.panel) return false;
     const obj = h.panel;
     h.panel = null;
+    if (twoPanel && (twoPanel.a === h || twoPanel.b === h)) {
+      // back to one hand: the other keeps holding it
+      const keep = twoPanel.a === h ? twoPanel.b : twoPanel.a;
+      twoPanel = null;
+      keep.c.attach(obj);
+      markLayout();
+      return true;
+    }
     scene.attach(obj);
     obj.lookAt(camPos());          // face you, wherever you left it
     markLayout();
@@ -697,6 +734,98 @@ export function setupXR(ctx) {
     card.visible = stem.visible = true;
   }
 
+  // ------------------------------------------------------------ hands and controllers (minimal)
+  // Controllers: a thin ring around the grip and a dot at the pointer; the ring brightens with the
+  // trigger and tightens with the grip. Hands: a dot per joint and thin bones; thumb and index tips
+  // turn cyan when they pinch.
+  const vizWhite = new THREE.Color(0xe8ecf4), vizCyan = new THREE.Color(0x7cf0ff), vizTmp = new THREE.Color();
+  const grips = [0, 1].map((i) => {
+    const g = renderer.xr.getControllerGrip(i);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xe8ecf4, transparent: true, opacity: 0.55 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0022, 6, 40), ringMat);
+    ring.position.set(0, 0.012, -0.035); ring.rotation.x = Math.PI / 2 - 0.45;
+    g.add(ring);
+    g.userData = { ring, ringMat };
+    g.visible = false;
+    scene.add(g);
+    return g;
+  });
+  const tipDots = hands.map((h) => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xe8ecf4, transparent: true, opacity: 0.8 }));
+    h.c.add(d);
+    return d;
+  });
+  const JOINTS = ["wrist",
+    "thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip",
+    ...["index", "middle", "ring", "pinky"].flatMap((f) => [`${f}-finger-metacarpal`, `${f}-finger-phalanx-proximal`,
+      `${f}-finger-phalanx-intermediate`, `${f}-finger-phalanx-distal`, `${f}-finger-tip`])];
+  const BONES = [];
+  { const chain = (names) => { for (let i = 0; i + 1 < names.length; i++) BONES.push([JOINTS.indexOf(names[i]), JOINTS.indexOf(names[i + 1])]); };
+    chain(["wrist", "thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip"]);
+    for (const f of ["index", "middle", "ring", "pinky"])
+      chain(["wrist", `${f}-finger-metacarpal`, `${f}-finger-phalanx-proximal`, `${f}-finger-phalanx-intermediate`, `${f}-finger-phalanx-distal`, `${f}-finger-tip`]); }
+  const handDots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, depthWrite: false }), JOINTS.length * 2);
+  handDots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  handDots.setColorAt(0, vizWhite);
+  handDots.frustumCulled = false; handDots.visible = false; handDots.renderOrder = 8;
+  scene.add(handDots);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BONES.length * 2 * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  const handLines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0xe8ecf4, transparent: true, opacity: 0.35, depthWrite: false }));
+  handLines.frustumCulled = false; handLines.visible = false; handLines.renderOrder = 8;
+  scene.add(handLines);
+  const jm = new THREE.Matrix4(), jp = new THREE.Vector3(), jq = new THREE.Quaternion(), js = new THREE.Vector3();
+  const jointPos = [[], []];
+
+  function updateBodyViz(frame) {
+    const ref = renderer.xr.getReferenceSpace();
+    let dots = 0, segs = 0;
+    const lp = lineGeo.attributes.position;
+    hands.forEach((h, i) => {
+      const src = h.source, g = grips[i];
+      // controllers
+      g.visible = !!src && !src.hand;
+      tipDots[i].visible = !!src && !src.hand;
+      if (g.visible) {
+        const trig = src.gamepad?.buttons?.[0]?.value || 0, sq = src.gamepad?.buttons?.[1]?.value || 0;
+        g.userData.ringMat.color.copy(vizWhite).lerp(vizCyan, trig);
+        g.userData.ringMat.opacity = 0.45 + 0.45 * Math.max(trig, sq);
+        g.userData.ring.scale.setScalar(1 - 0.25 * sq);
+        tipDots[i].material.color.copy(vizWhite).lerp(vizCyan, trig);
+      }
+      // hands
+      if (!src?.hand) return;
+      const P = jointPos[i];
+      JOINTS.forEach((name, k) => {
+        const space = src.hand.get(name), pose = space && frame.getJointPose?.(space, ref);
+        if (!pose) { P[k] = null; return; }
+        const t = pose.transform.position;
+        P[k] = (P[k] || new THREE.Vector3()).set(t.x, t.y, t.z);
+        P[k].r = pose.radius || 0.008;
+      });
+      const pinch = P[4] && P[9] ? P[4].distanceTo(P[9]) < 0.022 : false;
+      P.forEach((p, k) => {
+        if (!p) return;
+        const tip = name => name.endsWith("tip");
+        const r = tip(JOINTS[k]) ? 0.0042 : Math.min(0.0034, Math.max(0.0022, p.r * 0.3));
+        jm.compose(p, jq.identity(), js.setScalar(r));
+        handDots.setMatrixAt(dots, jm);
+        handDots.setColorAt(dots, pinch && (k === 4 || k === 9) ? vizCyan : vizWhite);
+        dots++;
+      });
+      for (const [a, b] of BONES) {
+        if (!P[a] || !P[b]) continue;
+        lp.setXYZ(segs * 2, P[a].x, P[a].y, P[a].z); lp.setXYZ(segs * 2 + 1, P[b].x, P[b].y, P[b].z);
+        segs++;
+      }
+    });
+    handDots.count = dots; handDots.visible = dots > 0;
+    if (dots) { handDots.instanceMatrix.needsUpdate = true; handDots.instanceColor.needsUpdate = true; }
+    lineGeo.setDrawRange(0, segs * 2); handLines.visible = segs > 0; lp.needsUpdate = true;
+  }
+
   // ------------------------------------------------------------ remembered layout
   // Saved in localStorage (per browser, so per headset). The board's pose is kept as a persistent
   // spatial anchor where the browser supports it (Quest Browser does), so next time the board comes back
@@ -800,6 +929,8 @@ export function setupXR(ctx) {
       } else reticle.visible = false;
     }
     if (hudNeedsPlacing) placeHud();
+    if (twoPanel) updateTwoPanel();
+    updateBodyViz(frame);
     if (two) updateTwo();
     else for (const h of hands) if (h.grabbing && h.follow) updateSingle(h);
     if (roomScale && (two || hands.some((h) => h.grabbing))) snapFeet();
@@ -899,5 +1030,5 @@ export function setupXR(ctx) {
 
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
-           get teleVisible() { return teleMarker.visible; }, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
+           get teleVisible() { return teleMarker.visible; }, grips, handDots, handLines, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
 }
