@@ -37,6 +37,12 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 - **Troubleshooting switches** (add to the address, combine with `&`): `?shadows=off` or `?shadows=alt` (refresh every other frame in the headset); `?lod=near` (always full detail) or `?lod=far` (always cheap).
 - **Frame rate:** add `?perf` to the address (e.g. `https://10.0.0.14:8443/?perf`) to show fps, worst frame time, draw calls and triangles. On the Quest it appears on the info panel.
 
+## Recordings (no SC2, no PC)
+A recording is a replay saved as everything the viewer receives, so it plays in any browser, a phone included.
+- **Make one on the PC:** set `control.json` to `{"args": ["--record"]}` (newest replay) or `{"args": ["--record", "--record-replays", "C:\\path\\a.SC2Replay", "C:\\path\\b.SC2Replay"]}`. SC2 plays them through at full speed and writes `web/recordings/<name>.sc2rec` plus `web/recordings/index.json`, then idles. A 13-minute game takes a few minutes and is a few MB. `--record-step 4` (the default) keeps a frame every 4 game loops (5.6 per game second). Unit details for the info card are saved every 80 loops.
+- **Play one:** `http://localhost:8080/?rec` (or `?rec=<file>`) plays recordings with no SC2. Pause, speed, seeking, markers, the replay picker and unit info all work.
+- **Static copy for a phone:** `python build_static.py` writes `dist/`, which plays recordings with no bridge. Host it anywhere static: it loads three.js from jsdelivr, and recordings are stored as base64 `.txt` because some hosts only serve known file types. A private claude.ai artifact of it is how Jono views it on his phone.
+
 ## Quest 3 mixed reality
 1. Make sure the Quest and this PC are on the same Wi-Fi.
 2. In the Quest Browser, open **https://10.0.0.14:8443**. The bridge prints the current address at startup in case your PC's IP changes.

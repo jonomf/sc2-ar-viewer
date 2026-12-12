@@ -192,7 +192,20 @@ export function setupCommands(ctx) {
     tipId = row ? row[0] : null; tipXY = [e.clientX, e.clientY];
     showTip();
   });
-  dom.addEventListener("pointerleave", () => { if (tip) tip.style.display = "none"; tipId = null; });
+  dom.addEventListener("pointerleave", (e) => { if (e.pointerType === "touch") return; if (tip) tip.style.display = "none"; tipId = null; });
+  // touch: a tap (not a drag) on a unit shows its info until you tap elsewhere
+  let tapAt = null;
+  dom.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") tapAt = [e.clientX, e.clientY, performance.now()]; });
+  dom.addEventListener("pointerup", (e) => {
+    if (e.pointerType !== "touch" || !tapAt || renderer.xr.isPresenting || !tip) return;
+    const moved = Math.hypot(e.clientX - tapAt[0], e.clientY - tapAt[1]), held = performance.now() - tapAt[2];
+    tapAt = null;
+    if (moved > 12 || held > 500) return;
+    const row = pickScreen(e).unit;
+    tipId = row ? row[0] : null;
+    tipXY = [Math.min(e.clientX, innerWidth - 190), Math.min(e.clientY, innerHeight - 140)];
+    showTip();
+  });
   dom.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (!can() || renderer.xr.isPresenting) return;

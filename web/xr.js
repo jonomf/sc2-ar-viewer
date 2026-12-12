@@ -59,6 +59,7 @@ export function setupXR(ctx) {
   if (!navigator.xr) {
     btn.disabled = true;
     btn.textContent = "MR unavailable";
+    document.body.classList.add("no-xr");
     note.textContent = window.isSecureContext ? "This browser has no WebXR." : "WebXR needs HTTPS: open the https:// address on port 8443.";
   } else {
     (async () => {
@@ -66,6 +67,7 @@ export function setupXR(ctx) {
       else if (await navigator.xr.isSessionSupported("immersive-vr").catch(() => false)) mode = "immersive-vr";
       btn.disabled = !mode;
       btn.textContent = mode === "immersive-ar" ? "Enter MR" : mode ? "Enter VR" : "MR unavailable";
+      document.body.classList.toggle("no-xr", !mode);
     })();
   }
   btn.onclick = () => start().catch((e) => { note.textContent = "XR failed: " + e.message; console.error(e); });

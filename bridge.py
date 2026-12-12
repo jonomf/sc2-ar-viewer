@@ -56,6 +56,7 @@ class Hub:
         self.next_id = 1
         self.last_frame = None     # replayed to new viewers, so a paused game still shows units
         self.inspect = {}          # unit id -> time a viewer last asked for its details
+        self.recorder = None       # recording.Recorder while --record is saving a replay
         self.abil_names = {}       # ability id -> name, for unit orders
 
     async def handler(self, ws):
@@ -129,6 +130,8 @@ class Hub:
         return {"type": "state", "paused": self.paused, "speed": self.speed}
 
     async def broadcast(self, msg, cache=False):
+        if self.recorder:
+            self.recorder.add(msg)
         data = json.dumps(msg, separators=(",", ":"))
         if cache:
             self.cached[msg["type"]] = data
@@ -424,9 +427,9 @@ def pack_units(ob, tags):
     return units
 
 
-def unit_details(ob, tags, hub):
-    """Extra info for the units a viewer is inspecting (the info card)."""
-    want = hub.inspected()
+def unit_details(ob, tags, hub, everyone=False):
+    """Extra info for the units a viewer is inspecting (the info card); everyone=True: all units (recordings)."""
+    want = set(tags.ids.values()) if everyone else hub.inspected()
     if not want:
         return None
     out = {}
@@ -495,7 +498,7 @@ async def stream_loop(hub, game, sc, args, realtime=False):
                 if bad and action_errors < 20:
                     action_errors += 1
                     log(f"action results: {bad}")
-        if hub.seek_request is not None and not realtime:
+        if hub.seek_request is not None and not realtime and not args.record:
             target, hub.seek_request = hub.seek_request, None
             cur = (await game.req(observation=sc.RequestObservation())).observation.observation.game_loop
             if target < cur:
@@ -508,12 +511,12 @@ async def stream_loop(hub, game, sc, args, realtime=False):
                 if r.status == ended:
                     return "ended"
             next_t = time.monotonic()
-        if hub.paused and not realtime:
+        if hub.paused and not realtime and not args.record:
             await asyncio.sleep(0.05)
             next_t = time.monotonic()
             continue
         if not realtime:
-            steps = max(1, round(LOOPS_PER_SEC * hub.speed / args.fps))
+            steps = args.record_step if args.record else max(1, round(LOOPS_PER_SEC * hub.speed / args.fps))
             resp = await game.req(step=sc.RequestStep(count=steps))
             if resp.status == ended:
                 return "ended"
@@ -528,8 +531,12 @@ async def stream_loop(hub, game, sc, args, realtime=False):
         await hub.broadcast({"type": "frame", "loop": ob.game_loop, "dt": 1 / args.fps,
                              "units": pack_units(ob, tags), "dead": dead_ids(ob, tags),
                              "cam": [round(ob.raw_data.player.camera.x, 1), round(ob.raw_data.player.camera.y, 1)],
-                             "detail": unit_details(ob, tags, hub),
+                             "detail": unit_details(ob, tags, hub, everyone=args.record and ob.game_loop // args.record_step % 20 == 0),
                              "eco": [pc.minerals, pc.vespene, pc.food_used, pc.food_cap]})
+        if args.record:
+            if ob.game_loop % 2240 < args.record_step:
+                log(f"recording… {ob.game_loop / LOOPS_PER_SEC / 60:.1f} min")
+            continue
         next_t += 1 / args.fps
         await asyncio.sleep(max(0, next_t - time.monotonic()))
     return "restart"
@@ -602,6 +609,8 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
             if reason.startswith("seek:"):
                 seek_to = int(reason[5:])
                 continue
+            if args.record and reason == "ended":
+                return None
             log("replay finished" if reason == "ended" else "restarting")
             await hub.broadcast({"type": "reset"})
             await asyncio.sleep(1)
@@ -931,6 +940,49 @@ async def run_diag_builds(hub, args):
         await asyncio.sleep(3600)
 
 
+async def run_record(hub, args):
+    """Play replays through SC2 as fast as it goes and save each as a recording in web/recordings/."""
+    import recording
+    sc, data_pb2, common_pb2 = load_proto()
+    paths = args.record_replays or [args.replay or find_newest_replay()]
+    out_dir = os.path.join(WEB, "recordings")
+    os.makedirs(out_dir, exist_ok=True)
+    game = SC2(args.sc2, args.sc2_port)
+    game.sc = sc
+    build = await game.launch()
+    index_path = os.path.join(out_dir, "index.json")
+    try:
+        index = json.load(open(index_path)) if os.path.exists(index_path) else []
+    except Exception:
+        index = []
+    try:
+        for path in paths:
+            path = os.path.abspath(path)
+            name = os.path.splitext(os.path.basename(path))[0]
+            fname = "".join(c if c.isalnum() or c in "-_" else "_" for c in name) + ".sc2rec"
+            hub.recorder = recording.Recorder(args.record_step)
+            t0 = time.monotonic()
+            log(f"recording {name} (every {args.record_step} game loops)…")
+            await play_replay(hub, game, sc, data_pb2, common_pb2, args, path, build)
+            build = game.build
+            meta = hub.recorder.messages.get("meta", {})
+            raw = hub.recorder.save(os.path.join(out_dir, fname), {"replay": os.path.basename(path)})
+            size = os.path.getsize(os.path.join(out_dir, fname))
+            log(f"saved recordings/{fname}: {len(hub.recorder.frames)} frames, {raw / 1e6:.1f} MB raw, "
+                f"{size / 1e6:.1f} MB on disk, took {time.monotonic() - t0:.0f}s")
+            index = [e for e in index if e["file"] != fname] + [{
+                "file": fname, "name": name, "map": meta.get("map"), "duration": meta.get("duration"),
+                "players": meta.get("players"), "size": size}]
+            with open(index_path, "w") as f:
+                json.dump(index, f, indent=1)
+            hub.recorder = None
+    finally:
+        await game.close()
+    log("recording done. Waiting for a code or control.json change.")
+    while True:
+        await asyncio.sleep(3600)
+
+
 # --------------------------------------------------------------------------
 # Demo mode: synthetic map + units, no SC2 required
 # --------------------------------------------------------------------------
@@ -1140,6 +1192,9 @@ async def main():
     ap.add_argument("--demo-replay", action="store_true", help="with --demo: pretend to be a replay (timeline + replay list)")
     ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
     ap.add_argument("--diag-maps", action="store_true", help="test which ways of loading a map SC2 accepts, then idle")
+    ap.add_argument("--record", action="store_true", help="save the replay (or --record-replays ...) as recordings in web/recordings, then idle")
+    ap.add_argument("--record-replays", nargs="*", default=None, help="replays to record (default: the newest)")
+    ap.add_argument("--record-step", type=int, default=4, help="game loops between recorded frames (4 = 5.6 per game second)")
     ap.add_argument("--diag-builds", action="store_true", help="test which installed SC2 builds can host a live game, then idle")
     ap.add_argument("--diag-dataversion", action="store_true", help="with --diag-maps: launch with the newest replay's data version")
     ap.add_argument("--map", default="Acropolis LE", help="live: Battle.net map name or path to a .SC2Map")
@@ -1170,7 +1225,9 @@ async def main():
             await stack.enter_async_context(
                 ws_serve(hub.handler, "0.0.0.0", args.https_port, max_size=None, process_request=serve_static, ssl=tls))
             log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
-        if args.diag_builds:
+        if args.record:
+            await run_record(hub, args)
+        elif args.diag_builds:
             await run_diag_builds(hub, args)
         elif args.diag_maps:
             await run_diag_maps(hub, args)

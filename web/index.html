@@ -20,7 +20,7 @@
   .pname { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cnt { color: #8b95a7; font-variant-numeric: tabular-nums; }
   #clock { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 600; margin-top: 6px; }
-  #controls { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+  #controls, #xrrow { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
   button { background: #1b2130; color: #d8dde6; border: 1px solid #2c3446; border-radius: 6px;
     padding: 4px 8px; font: inherit; cursor: pointer; }
   button:hover { background: #242c3e; }
@@ -28,6 +28,19 @@
   #xrnote { font-size: 11px; color: #8b95a7; align-self: center; }
   #xr:not(:disabled) { background: #2f4a7a; border-color: #4a6db0; }
   body.xr #hud, body.xr #help { display: none; }
+  #hudtoggle { display: none; float: right; padding: 0 8px; margin: -2px -4px 0 8px; font-size: 14px; line-height: 22px; }
+  body.rec #sharelink { display: none; }
+  /* phones: a compact panel that folds down to map, clock, timeline and playback buttons */
+  @media (max-width: 640px) {
+    #hud { top: 8px; left: 8px; right: 8px; min-width: 0; padding: 8px 10px; }
+    #hudtoggle { display: inline-block; }
+    #clock { font-size: 16px; margin-top: 2px; }
+    #controls button { padding: 6px 9px; }
+    body.no-xr #xrrow { display: none; }
+    #help { font-size: 11px; }
+    body.hudmin #players, body.hudmin #eco, body.hudmin #sel, body.hudmin #xrrow, body.hudmin #replays,
+    body.hudmin #sharelink, body.hudmin #status { display: none; }
+  }
   #timeline { width: 100%; margin: 2px 0 0; accent-color: #4a6db0; }
   #marks { position: relative; height: 18px; margin: 6px 8px 0; }
   #marks .mk { position: absolute; top: 50%; width: var(--s); height: var(--s); padding: 0; transform: translate(-50%, -50%) rotate(45deg);
@@ -58,7 +71,7 @@
 <body>
 <div id="perf" hidden></div>
 <div id="hud">
-  <h1 id="mapname">Waiting for bridge…</h1>
+  <h1><button id="hudtoggle" title="Show more / less">▾</button><span id="mapname">Waiting for bridge…</span></h1>
   <div id="status" class="bad">disconnected</div>
   <div id="players"></div>
   <div id="clock">0:00</div>
@@ -76,9 +89,9 @@
     <button data-speed="8">8×</button>
     <button id="restart">Restart</button>
   </div>
-  <div id="controls"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
+  <div id="xrrow" class="controls2"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
   <select id="replays" title="Pick a replay"></select>
-  <div style="margin-top:8px;font-size:12px"><a href="cast.html" target="_blank" style="color:#8fb8ff">Share this PC's screen to the headset →</a></div>
+  <div id="sharelink" style="margin-top:8px;font-size:12px"><a href="cast.html" target="_blank" style="color:#8fb8ff">Share this PC's screen to the headset →</a></div>
 </div>
 <div id="tip"></div>
 <div id="help">Drag to orbit · right-drag to pan · scroll to zoom</div>

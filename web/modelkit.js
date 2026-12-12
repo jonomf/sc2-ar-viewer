@@ -254,7 +254,7 @@ export function resolveSpec(spec, specs, depth = 0) {
  * Poll web/models/index.json and every spec it lists; call onChange({ index, specs, errors })
  * whenever any file's text changes. Returns a stop() function.
  */
-export function watchModels(onChange, { base = "models/", interval = 1200 } = {}) {
+export function watchModels(onChange, { base = "models/", interval = 1200, bridge = true } = {}) {
   const seen = new Map();
   let stopped = false, timer = null;
   async function grab(path) {
@@ -262,14 +262,14 @@ export function watchModels(onChange, { base = "models/", interval = 1200 } = {}
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     return r.text();
   }
-  let version = null, slow = 0;
+  let version = null;
   async function tick() {
     if (stopped) return;
     try {
       // the bridge answers models/_version with a stamp of every model file: only refetch when it changes
-      const v = await fetch(base + "_version?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+      const v = !bridge ? null : await fetch(base + "_version?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
       if (v !== null && v === version) { timer = setTimeout(tick, interval); return; }
-      if (v === null && seen.has("sig") && ++slow % 5) { timer = setTimeout(tick, interval); return; } // no stamp: full check every 5th tick
+      if (v === null && seen.has("sig")) return;   // no bridge (static hosting): models don't change, stop checking
       version = v;
       const indexText = await grab("index.json");
       const index = JSON.parse(indexText);

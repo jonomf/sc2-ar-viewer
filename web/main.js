@@ -5,6 +5,7 @@ import { setupCommands } from "./command.js";
 import { setupScreen } from "./screen.js";
 import { buildModel, mergeModel, makeBoardMaterial, modelScale, watchModels } from "./modelkit.js";
 import { setupEffects } from "./effects.js";
+import { createPlayer } from "./recording.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
   const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
@@ -195,7 +196,9 @@ function buildTerrain(m) {
   mapSize = size; sunScale = -1;
   if (!xr.presenting) {
     controls.target.set(0, 0, 0);
-    camera.position.set(0, size * 0.85, size * 0.75);
+    // tall screens (phones) need to stand further back to fit the board's width
+    const k = Math.max(1, 1.05 / Math.max(0.3, camera.aspect));
+    camera.position.set(0, size * 0.85 * k, size * 0.75 * k);
   } else if (resized) board.scale.setScalar(0.9 / size);
 }
 
@@ -277,7 +280,7 @@ function rebuildModels({ index, specs, errors }) {
   if (el) el.textContent = errors.length ? "Model errors: " + errors.join(" · ") : "";
   if (errors.length) console.warn("model errors", errors);
 }
-watchModels(rebuildModels);
+watchModels(rebuildModels, { bridge: !new URLSearchParams(location.search).has("rec") && !document.querySelector('meta[name="sc2-mode"]') });
 // index.json "types" values are a model name, or { "model": name, "scaleY": 0.35, "scale": 1.2 } for per-type tweaks
 const NO_OPT = {};
 function modelFor(typeId) {
@@ -611,8 +614,30 @@ function connect() {
   ws = new WebSocket(WS_URL);
   ws.onopen = () => { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; if (typeof screen !== "undefined") screen.onOpen(); };
   ws.onclose = () => { $("status").textContent = `disconnected · retrying ${WS_URL}`; $("status").className = "bad"; setTimeout(connect, 1500); };
-  ws.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
+  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+}
+// ?rec plays a recording (web/recordings) in the browser: no bridge, no SC2. ?rec=<file> picks one.
+// a static copy (build_static.py) marks itself with <meta name="sc2-mode" content="recordings">
+const REC = params.get("rec") ?? (document.querySelector('meta[name="sc2-mode"]')?.content === "recordings" ? "" : null);
+let player = null;
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (REC !== null) document.body.classList.add("rec");
+// the panel folds down on phones (the ▾ button); starts folded there
+if (matchMedia("(max-width: 640px)").matches) document.body.classList.add("hudmin");
+$("hudtoggle").onclick = () => { const min = document.body.classList.toggle("hudmin"); $("hudtoggle").textContent = min ? "▾" : "▴"; };
+async function startRecording() {
+  $("status").textContent = "loading recordings…"; $("status").className = "";
+  try {
+    const list = await fetch("recordings/index.json", { cache: "no-store" }).then((r) => r.json());
+    if (!list.length) throw new Error("recordings/index.json is empty");
+    player = createPlayer({ deliver: onMessage, list, base: "recordings/",
+                            onStatus: (t) => { $("status").textContent = t; $("status").className = "ok"; } });
+    await player.open(list.find((e) => e.file === REC)?.file || list[list.length - 1].file);
+  } catch (e) {
+    $("status").textContent = "recording: " + e.message; $("status").className = "bad";
+  }
+}
+function onMessage(msg) {
     if (msg.type === "rtc" || msg.type === "hello") { if (typeof screen !== "undefined") screen.onMessage(msg); return; }
     switch (msg.type) {
       case "meta":
@@ -620,7 +645,7 @@ function connect() {
         cmd.applyMouseMode();
         $("help").textContent = msg.you
           ? "Left-drag: select · right-click: move/attack · A: attack-move · S: stop · Ctrl+A: army · Space+drag or middle-drag: orbit · scroll: zoom"
-          : "Drag to orbit · right-drag to pan · scroll to zoom";
+          : TOUCH ? "Drag to orbit · two fingers to pan and zoom · tap a unit for info" : "Drag to orbit · right-drag to pan · scroll to zoom";
         document.querySelectorAll("#controls [data-speed], #pause").forEach((b) => (b.hidden = !!msg.realtime));
         $("timeline").hidden = msg.source !== "replay";
         $("timeline").max = msg.duration || 1;
@@ -674,14 +699,13 @@ function connect() {
         eco = msg.eco || null;
         lastLoop = msg.loop;
         if (!scrubbing) $("timeline").value = msg.loop;
-        if (!$("status").textContent.startsWith("connected")) { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; }
+        if (!player && !$("status").textContent.startsWith("connected")) { $("status").textContent = `connected · ${WS_URL}`; $("status").className = "ok"; }
         updateHud();
         break;
       }
     }
-  };
 }
-const send = (o) => ws?.readyState === 1 && ws.send(JSON.stringify(o));
+const send = (o) => (player ? player.send(o) : ws?.readyState === 1 && ws.send(JSON.stringify(o)));
 const fmtLoop = (loop) => { const s = Math.floor(loop / LOOPS_PER_SEC); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function drawMarks() {
   const el = $("marks");
@@ -703,7 +727,7 @@ $("timeline").addEventListener("input", () => { scrubbing = true; const s = Math
 $("timeline").addEventListener("change", () => { scrubbing = false; send({ cmd: "seek", loop: +$("timeline").value }); });
 $("replays").addEventListener("change", () => { send({ cmd: "load", path: $("replays").value }); $("status").textContent = "loading replay…"; });
 document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => send({ cmd: "speed", value: +b.dataset.speed })));
-connect();
+if (REC !== null) startRecording(); else connect();
 
 const cmd = setupCommands({
   renderer, camera, world, controls, selected, units, send, scene, inspect: (ids) => inspect(ids), unitInfo: (id) => unitInfo(id),
