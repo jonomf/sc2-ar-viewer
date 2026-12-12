@@ -1,7 +1,10 @@
 """Build a static copy of the viewer that plays recordings with no bridge: dist/ (or a folder you name).
 Host it anywhere (GitHub Pages, a claude.ai artifact, any static server) and open index.html.
 
-    python build_static.py [out_dir]
+    python build_static.py [out_dir] [--raw]
+
+--raw keeps recordings as binary .sc2rec (GitHub Pages serves any file); without it they're stored as
+base64 .txt for hosts that only serve known file types (claude.ai artifacts).
 """
 import base64
 import json
@@ -16,7 +19,7 @@ CDN = "https://cdn.jsdelivr.net/npm/three@0.170.0/"
 SKIP_FILES = {"cast.html"}            # screen sharing needs the bridge
 
 
-def build(out):
+def build(out, raw=False):
     if os.path.exists(out):
         shutil.rmtree(out)
     for root, dirs, files in os.walk(WEB):
@@ -38,7 +41,7 @@ def build(out):
     open(idx, "w", encoding="utf-8").write(html)
     # recordings as base64 text (.sc2rec.txt): some static hosts only serve known file types
     rec = os.path.join(out, "recordings")
-    if os.path.isdir(rec):
+    if os.path.isdir(rec) and not raw:
         for f in os.listdir(rec):
             if f.endswith(".sc2rec"):
                 with open(os.path.join(rec, f), "rb") as fi, open(os.path.join(rec, f + ".txt"), "wb") as fo:
@@ -62,4 +65,5 @@ def build(out):
 
 
 if __name__ == "__main__":
-    build(os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "dist")))
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    build(os.path.abspath(args[0] if args else os.path.join(HERE, "dist")), raw="--raw" in sys.argv)
