@@ -40,6 +40,8 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 ## Recordings (no SC2, no PC)
 A recording is a replay saved as everything the viewer receives, so it plays in any browser, a phone included.
 - **Make one on the PC:** set `control.json` to `{"args": ["--record"]}` (newest replay) or `{"args": ["--record", "--record-replays", "C:\\path\\a.SC2Replay", "C:\\path\\b.SC2Replay"]}`. SC2 plays them through at full speed and writes `web/recordings/<name>.sc2rec` plus `web/recordings/index.json`, then idles. A 13-minute game takes a few minutes and is a few MB. `--record-step 4` (the default) keeps a frame every 4 game loops (5.6 per game second). Unit details for the info card are saved every 80 loops.
+- **Format:** version 2 stores only the units that changed since the previous frame, with a full keyframe every 224 frames. A 38-minute game is about 9 MB. `python recording.py convert web/recordings/*.sc2rec` upgrades older version-1 files.
+- **Online:** https://jonomf.github.io/sc2-ar-viewer/ (GitHub Pages; the `Pages` workflow builds `dist/` on every push).
 - **Play one:** `http://localhost:8080/?rec` (or `?rec=<file>`) plays recordings with no SC2. Pause, speed, seeking, markers, the replay picker and unit info all work.
 - **Static copy for a phone:** `python build_static.py` writes `dist/`, which plays recordings with no bridge. Host it anywhere static: it loads three.js from jsdelivr, and recordings are stored as base64 `.txt` because some hosts only serve known file types. A private claude.ai artifact of it is how Jono views it on his phone.
 

@@ -413,7 +413,7 @@ def pack_units(ob, tags):
     for u in ob.raw_data.units:
         flags = ((FLAG_FLYING if u.is_flying else 0) | (FLAG_BURROWED if u.is_burrowed else 0) |
                  (FLAG_BUILDING if u.build_progress < 1 else 0) |
-                 (FLAG_SNAPSHOT if u.display_type != 1 else 0) |
+                 (FLAG_SNAPSHOT if u.display_type == 2 else 0) |    # 2 = Snapshot; replays report other values with fog off
                  (FLAG_CLOAKED if u.cloak in (1, 2) else 0))
         hp_max = u.health_max + u.shield_max
         hp = (u.health + u.shield) / hp_max if hp_max else 1
@@ -970,9 +970,9 @@ async def run_record(hub, args):
             size = os.path.getsize(os.path.join(out_dir, fname))
             log(f"saved recordings/{fname}: {len(hub.recorder.frames)} frames, {raw / 1e6:.1f} MB raw, "
                 f"{size / 1e6:.1f} MB on disk, took {time.monotonic() - t0:.0f}s")
-            index = [e for e in index if e["file"] != fname] + [{
+            index = [{
                 "file": fname, "name": name, "map": meta.get("map"), "duration": meta.get("duration"),
-                "players": meta.get("players"), "size": size}]
+                "players": meta.get("players"), "size": size}] + [e for e in index if e["file"] != fname]   # newest first
             with open(index_path, "w") as f:
                 json.dump(index, f, indent=1)
             hub.recorder = None

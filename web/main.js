@@ -533,14 +533,17 @@ function unitPoint(id, out, h = 0.5) {
   const [x, y, Y, r] = u.pos;
   return out.set(x, Y + Math.min(u.top ?? r, r * 2) * h, -y);
 }
+const fxStats = { frames: 0, fires: 0, hits: 0, guessed: 0, deaths: 0, tracers: 0 };
 function playEvents(ev) {
   const now = performance.now();
+  fxStats.frames++; fxStats.fires += ev.fires.length; fxStats.hits += ev.hits.length; fxStats.deaths += ev.deaths.length;
+  fxStats.guessed += ev.hits.filter((h) => h[1]).length;
   const hit = new Set();
   for (const [from, to, owner] of ev.fires) {
     if (!unitPoint(from, fxA) || !unitPoint(to, fxB)) continue;
     fxColor.setHex(TRACER[owner] ?? 0xffffff);
     if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45);  // melee
-    else fx.tracer(fxA, fxB, fxColor);
+    else { fx.tracer(fxA, fxB, fxColor); fxStats.tracers++; }
     hit.add(to);
   }
   for (const [id, by] of ev.hits) {
@@ -550,7 +553,7 @@ function playEvents(ev) {
     const o = ev.owner.get(by) ?? 0;
     if (!unitPoint(by, fxA) || !unitPoint(id, fxB)) continue;
     fxColor.setHex(TRACER[o] ?? 0xffffff);
-    if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45); else fx.tracer(fxA, fxB, fxColor);
+    if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45); else { fx.tracer(fxA, fxB, fxColor); fxStats.tracers++; }
   }
   for (const d of ev.deaths) {
     fxColor.setHex(PLAYER_COLORS[d.owner] ?? 0xcccccc);
@@ -638,7 +641,7 @@ async function startRecording() {
     if (!list.length) throw new Error("recordings/index.json is empty");
     player = createPlayer({ deliver: onMessage, list, base: "recordings/",
                             onStatus: (t, loading) => { $("status").textContent = t; $("status").className = "ok"; document.body.classList.toggle("loading", !!loading); } });
-    await player.open(list.find((e) => e.file === REC)?.file || list[list.length - 1].file);
+    await player.open(list.find((e) => e.file === REC)?.file || list[0].file);   // index.json is newest first
   } catch (e) {
     $("status").textContent = "recording: " + e.message; $("status").className = "bad";
   }
@@ -813,4 +816,4 @@ function trackPerf() {
   const el = $("perf");
   if (el) { el.hidden = false; el.textContent = `${perfStats.fps} fps · worst ${perfStats.ms} ms · ${perfStats.calls} draws · ${(perfStats.tris / 1000).toFixed(0)}k tris`; }
 }
-window.__sc2 = { fx, snaps, get dispLoop() { return dispLoop; }, get markers() { return markers; }, perfStats, renderer, scene, units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { fx, fxStats, snaps, get dispLoop() { return dispLoop; }, get markers() { return markers; }, perfStats, renderer, scene, units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

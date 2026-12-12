@@ -18,7 +18,7 @@
     "result": "Defeat"
    }
   ],
-  "size": 4569989
+  "size": 1987466
  },
  {
   "file": "Acropolis_LE__620_.sc2rec",
@@ -39,7 +39,7 @@
     "result": "Defeat"
    }
   ],
-  "size": 19565891
+  "size": 9126019
  },
  {
   "file": "Acropolis_LE__617_.sc2rec",
@@ -60,6 +60,48 @@
     "result": "Victory"
    }
   ],
-  "size": 18922459
+  "size": 8953638
+ },
+ {
+  "file": "Acropolis_LE__613_.sc2rec",
+  "name": "Acropolis LE (613)",
+  "map": "Acropolis LE",
+  "duration": 46422,
+  "players": [
+   {
+    "id": 1,
+    "name": "Jono",
+    "race": "Terran",
+    "result": "Victory"
+   },
+   {
+    "id": 2,
+    "name": "A.I. 1 (Harder)",
+    "race": "Protoss",
+    "result": "Defeat"
+   }
+  ],
+  "size": 6116842
+ },
+ {
+  "file": "Acropolis_LE__611_.sc2rec",
+  "name": "Acropolis LE (611)",
+  "map": "Acropolis LE",
+  "duration": 39930,
+  "players": [
+   {
+    "id": 1,
+    "name": "Jono",
+    "race": "Protoss",
+    "result": "Victory"
+   },
+   {
+    "id": 2,
+    "name": "A.I. 1 (Harder)",
+    "race": "Zerg",
+    "result": "Defeat"
+   }
+  ],
+  "size": 7810928
  }
 ]

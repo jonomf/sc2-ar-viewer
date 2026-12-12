@@ -37,36 +37,61 @@ export async function loadRecording(url, onProgress) {
   buf = await gunzip(buf);
   const v = new DataView(buf), td = new TextDecoder();
   if (td.decode(new Uint8Array(buf, 0, 4)) !== "SC2R") throw new Error("not a recording");
+  const version = v.getUint8(4);
+  if (version !== 1 && version !== 2) throw new Error(`recording version ${version} not supported`);
   let o = 5;
   const hl = v.getUint32(o, true); o += 4;
   const header = JSON.parse(td.decode(new Uint8Array(buf, o, hl))); o += hl;
   const n = v.getUint32(o, true); o += 4;
+  // index every frame: where its units (and, in version 2, its removals) are
   const frames = new Array(n);
+  let lastKey = 0;
   for (let i = 0; i < n; i++) {
     const f = { loop: v.getUint32(o, true), cam: [v.getUint16(o + 4, true) / 10, v.getUint16(o + 6, true) / 10],
                 eco: [v.getUint16(o + 8, true), v.getUint16(o + 10, true), v.getUint16(o + 12, true), v.getUint16(o + 14, true)] };
     o += 16;
     const nd = v.getUint16(o, true); o += 2;
     f.dead = []; for (let k = 0; k < nd; k++) { f.dead.push(v.getUint32(o, true)); o += 4; }
+    f.key = version === 1 ? true : v.getUint8(o++) === 1;
+    if (f.key) lastKey = i;
+    f.keyIdx = lastKey;
     f.count = v.getUint16(o, true); o += 2;
     f.at = o; o += f.count * 22;
+    if (!f.key) {
+      const nr = v.getUint16(o, true); o += 2;
+      f.removed = []; for (let k = 0; k < nr; k++) { f.removed.push(v.getUint32(o, true)); o += 4; }
+    }
     frames[i] = f;
   }
   const tl = v.getUint32(o, true); o += 4;
   const trailer = JSON.parse(td.decode(new Uint8Array(buf, o, tl)));
   const detailLoops = Object.keys(trailer.details || {}).map(Number).sort((a, b) => a - b);
   const TAU = Math.PI * 2;
+  // the units present at frame i, as id -> byte offset of the unit's record; rebuilt from the nearest
+  // keyframe, or moved forward from the last frame asked for (normal playback)
+  let stIdx = -1, st = null;
+  function stateAt(i) {
+    const k = frames[i].keyIdx;
+    if (!st || i < stIdx || k > stIdx) { st = new Map(); stIdx = k - 1; }
+    while (stIdx < i) {
+      const f = frames[++stIdx];
+      if (f.key) st.clear();
+      else for (const id of f.removed) st.delete(id);
+      for (let j = 0, p = f.at; j < f.count; j++, p += 22) st.set(v.getUint32(p, true), p);
+    }
+    return st;
+  }
   return {
     header, frames, details: trailer.details || {}, detailLoops,
     // unit rows in the bridge's format: [id, type, owner, x, y, z, facing, radius, hp, flags, target, cooldown]
-    units(f) {
-      const rows = new Array(f.count);
-      for (let k = 0, p = f.at; k < f.count; k++, p += 22) {
+    units(i) {
+      const rows = [];
+      for (const p of stateAt(i).values()) {
         // layout (recording.py UNIT): id u32 @0 · type u16 @4 · owner @6 · flags @7 · x @8 · y @10 · z @12 (u16 /64)
         // · facing @14 · radius @15 (/32) · hp @16 (/250) · target u32 @17 · cooldown @21
-        rows[k] = [v.getUint32(p, true), v.getUint16(p + 4, true), v.getUint8(p + 6), v.getUint16(p + 8, true) / 64,
+        rows.push([v.getUint32(p, true), v.getUint16(p + 4, true), v.getUint8(p + 6), v.getUint16(p + 8, true) / 64,
                    v.getUint16(p + 10, true) / 64, v.getUint16(p + 12, true) / 64, v.getUint8(p + 14) / 256 * TAU,
-                   v.getUint8(p + 15) / 32, v.getUint8(p + 16) / 250, v.getUint8(p + 7), v.getUint32(p + 17, true), v.getUint8(p + 21)];
+                   v.getUint8(p + 15) / 32, v.getUint8(p + 16) / 250, v.getUint8(p + 7), v.getUint32(p + 17, true), v.getUint8(p + 21)]);
       }
       return rows;
     },
@@ -114,7 +139,7 @@ export function createPlayer({ deliver, list, base, onStatus }) {
   }
   function emit(i) {
     const f = rec.frames[i];
-    const msg = { type: "frame", loop: f.loop, units: rec.units(f), dead: f.dead, cam: f.cam, eco: f.eco };
+    const msg = { type: "frame", loop: f.loop, units: rec.units(i), dead: f.dead, cam: f.cam, eco: f.eco };
     // info-card details: the latest saved sample at or before this moment, for units being looked at
     const now = performance.now();
     for (const [id, t] of inspect) if (now - t > 3000) inspect.delete(id);

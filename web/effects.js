@@ -30,7 +30,10 @@ export function setupEffects(world) {
 
   const live = { tracer: [], flash: [], ring: [], debris: [] };
   const caps = { tracer: MAX_TRACERS, flash: MAX_FLASH, ring: MAX_RINGS, debris: MAX_DEBRIS };
-  const add = (kind, o) => { const a = live[kind]; if (a.length >= caps[kind]) a.shift(); a.push(o); };
+  // stamped when created (not with the last frame's time), and always drawn for at least one frame,
+  // so short effects still show on slow devices
+  const add = (kind, o) => { const a = live[kind]; if (a.length >= caps[kind]) a.shift(); o.born = performance.now(); a.push(o); };
+  const alive = (o, t) => { if (!o.shown) { o.shown = true; return true; } return t - o.born < o.dur; };
 
   let now = performance.now();
   const api = {
@@ -65,10 +68,10 @@ export function setupEffects(world) {
     now = t;
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     // tracers: a streak 40% of the path long, running from shooter to target
-    const T = live.tracer.filter((o) => t - o.born < o.dur);
+    const T = live.tracer.filter((o) => alive(o, t));
     live.tracer = T;
     T.forEach((o, i) => {
-      const p = (t - o.born) / o.dur, head = Math.min(1, p * 1.35), tail = Math.max(0, head - 0.3);
+      const p = Math.min(1, (t - o.born) / o.dur), head = Math.min(1, p * 1.35), tail = Math.max(0, head - 0.3);
       dir.subVectors(o.to, o.from);
       const len = dir.length() || 0.01;
       tmp.position.copy(o.from).addScaledVector(dir, (head + tail) / 2);
@@ -80,34 +83,34 @@ export function setupEffects(world) {
     });
     finish(tracers, T.length);
 
-    const F = live.flash.filter((o) => t - o.born < o.dur);
+    const F = live.flash.filter((o) => alive(o, t));
     live.flash = F;
     F.forEach((o, i) => {
-      const p = (t - o.born) / o.dur;
+      const p = Math.min(1, Math.max(0, (t - o.born) / o.dur));
       tmp.position.copy(o.at); tmp.quaternion.identity(); tmp.scale.setScalar(o.size * (0.4 + 0.8 * Math.sqrt(p)));
       tmp.updateMatrix(); flashes.setMatrixAt(i, tmp.matrix);
       flashes.setColorAt(i, c.copy(o.color).multiplyScalar(1.4 * (1 - p) * (1 - p)));
     });
     finish(flashes, F.length);
 
-    const R = live.ring.filter((o) => t - o.born < o.dur);
+    const R = live.ring.filter((o) => alive(o, t));
     live.ring = R;
     R.forEach((o, i) => {
-      const p = (t - o.born) / o.dur;
+      const p = Math.min(1, Math.max(0, (t - o.born) / o.dur));
       tmp.position.copy(o.at); tmp.quaternion.identity(); tmp.scale.set(o.size * (0.3 + p), 1, o.size * (0.3 + p));
       tmp.updateMatrix(); rings.setMatrixAt(i, tmp.matrix);
       rings.setColorAt(i, c.copy(o.color).multiplyScalar(1 - p));
     });
     finish(rings, R.length);
 
-    const D = live.debris.filter((o) => t - o.born < o.dur);
+    const D = live.debris.filter((o) => alive(o, t));
     live.debris = D;
     D.forEach((o, i) => {
       if (o.at.y > o.floor + o.size * 0.5) {
         o.v.y -= 22 * dt;
         o.at.addScaledVector(o.v, dt);
       } else { o.at.y = o.floor + o.size * 0.5; o.v.set(0, 0, 0); o.spin.set(0, 0, 0); }
-      const p = (t - o.born) / o.dur;
+      const p = Math.min(1, Math.max(0, (t - o.born) / o.dur));
       tmp.position.copy(o.at);
       tmp.rotation.set(o.spin.x * (t - o.born) / 1000, o.spin.y * (t - o.born) / 1000, 0);
       tmp.scale.setScalar(o.size * (p > 0.75 ? (1 - p) * 4 : 1));
