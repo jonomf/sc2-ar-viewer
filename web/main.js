@@ -351,7 +351,8 @@ function render() {
     const x = fx + (tx - fx) * k, y = fy + (ty - fy) * k;
     let z = fz + (tz - fz) * k;
     const facing = lerpAngle(ff, tf, k);
-    const [, type, owner, , , , , r0, hp, flags] = row;
+    const [, type, owner, , , , , r0, hp, rawFlags] = row;
+    const flags = noSnapshots() ? rawFlags & ~FLAG.SNAPSHOT : rawFlags;
     const r = Math.max(0.3, r0);
     const cat = category(row);
     if (cat === "air") z = Math.max(z, groundAt(x, y) + 3);
@@ -455,6 +456,10 @@ function render() {
 }
 const noseColor = new THREE.Color();
 
+// Replays run with fog disabled, yet SC2 still marks most of the other player's units as snapshots
+// ("last seen"). Everything in a replay is live, so ignore the flag there (and in recordings of them).
+const noSnapshots = () => meta?.source === "replay";
+
 // ---------------------------------------------------------------- the observed player's in-game camera
 // SC2 reports where the camera looks (a ground point), not its footprint, so this is the default
 // view's footprint around it: a trapezoid, wider at the far (top) edge. Approximate.
@@ -506,7 +511,8 @@ const prettyName = (n) => (n || "Unknown").replace(/(Sieged|Burrowed|Flying|Lowe
 function unitInfo(id) {
   const row = (snaps[snaps.length - 1]?.rows || current).find((r) => r[0] === id);
   if (!row) return null;
-  const [, type, owner, , , , , , hp, flags] = row;
+  const [, type, owner, , , , , , hp, rawFlags] = row;
+  const flags = noSnapshots() ? rawFlags & ~FLAG.SNAPSHOT : rawFlags;
   const t = types[type] || ["Unknown", 0];
   const p = meta?.players?.find((q) => q.id === owner);
   const d = details.get(id);
@@ -564,7 +570,7 @@ function frameEvents(prev, msg) {
     if (!p) continue;
     if (target && cd > (p[11] ?? 0) + 0.01) fires.push([id, target, own]);  // weapon cooldown restarted: it fired
     if (own >= 1 && own <= 8 && hp < p[8] - 0.004) hits.push([id, 0, x, y, own]);
-    if (own >= 1 && own <= 8 && !types[type]?.[1] && !(flags & FLAG.SNAPSHOT) && !/^(SCV|Probe|Drone|MULE|Larva|Overlord|Observer)/.test(types[type]?.[0] || ""))
+    if (own >= 1 && own <= 8 && !types[type]?.[1] && (noSnapshots() || !(flags & FLAG.SNAPSHOT)) && !/^(SCV|Probe|Drone|MULE|Larva|Overlord|Observer)/.test(types[type]?.[0] || ""))
       armed.push([id, own, x, y, r]);
   }
   // guess an attacker for damage nobody claimed: the nearest armed enemy within 9 cells
