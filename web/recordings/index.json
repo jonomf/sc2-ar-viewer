@@ -1,9 +1,23 @@
 [
  {
-  "file": "demo.sc2rec",
-  "name": "Demo (synthetic test data)",
-  "map": "Demo Plateau",
-  "duration": 1000,
-  "size": 117660
+  "file": "Acropolis_LE__621_.sc2rec",
+  "name": "Acropolis LE (621)",
+  "map": "Acropolis LE",
+  "duration": 17416,
+  "players": [
+   {
+    "id": 1,
+    "name": "Jono",
+    "race": "Zerg",
+    "result": "Victory"
+   },
+   {
+    "id": 2,
+    "name": "A.I. 1 (Harder)",
+    "race": "Protoss",
+    "result": "Defeat"
+   }
+  ],
+  "size": 4569989
  }
 ]
