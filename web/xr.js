@@ -28,6 +28,7 @@ import * as THREE from "three";
 import { describe } from "./infocard.js";
 
 const TABLE_WIDTH = 0.9; // metres across the playable area when first placed
+const PHONE_WIDTH = 0.35; // the same on a phone / tablet, where you hold the view at arm's length
 const ROOM_WIDTH = 14;   // metres across the playable area in room scale
 
 export function setupXR(ctx) {
@@ -297,11 +298,15 @@ export function setupXR(ctx) {
       placed = true;
       reticle.visible = false;
       restoring = null;
+      if (overlayMode) board.scale.setScalar(PHONE_WIDTH / Math.max(1, ctx.mapSize()));
       const l = readLayout();      // panels and size from last time, around the newly placed board
       if (l && !layoutRestored) { if (l.scale) board.scale.setScalar(l.scale); hudMoved = false; applyLayout(l, null); layoutRestored = true; }
       markLayout();
       return;
     }
+    // phones (DOM overlay): a tap on a unit pins its card; moving, scaling and turning the board are
+    // touch gestures on the overlay (see phone gestures below), not AR input
+    if (overlayMode) { h.tapAt = performance.now(); return; }   // a quick tap that doesn't move pins (on release)
     // replays (nothing to command): the trigger on a unit pins its info card; on it again unpins
     if (!cmd?.can() && !hands.some((o) => o !== h && (o.teleArm || o.grabbing))) {
       const u = cmd?.pickRay(rayFrom(h)).unit;
@@ -327,6 +332,13 @@ export function setupXR(ctx) {
   }
 
   function onSelectEnd(h) {
+    if (overlayMode && h.tapAt) {
+      const quick = performance.now() - h.tapAt < 450 && gesture.lastMove < h.tapAt;
+      h.tapAt = 0;
+      const u = quick ? cmd?.pickRay(rayFrom(h)).unit : null;
+      if (u) { pinned = pinned === u[0] ? null : u[0]; cardSig = ""; }
+      return;
+    }
     if (h.scrub) { h.scrub = false; if (scrubLoop != null) ctx.seekTo(scrubLoop); scrubLoop = null; drawHud(); return; }
     if (releasePanel(h)) return;
     if (h.teleArm) { h.teleArm = false; teleportTo(h); return; }
@@ -842,13 +854,82 @@ export function setupXR(ctx) {
     lineGeo.setDrawRange(0, segs * 2); handLines.visible = segs > 0; lp.needsUpdate = true;
   }
 
+  // ------------------------------------------------------------ phone gestures (DOM overlay)
+  // One finger drags the board along the floor, two fingers pinch to scale (about the point between them)
+  // and twist to turn it. Touches that start on the panel or pill are left to the panel.
+  const gesture = { touches: new Map(), moved: false, lastMove: 0 };
+  const ndc = new THREE.Vector2(), gRay = new THREE.Raycaster(), gPlane = new THREE.Plane(), gHit = new THREE.Vector3();
+  function floorPoint(x, y, out) {
+    const cams = renderer.xr.getCamera().cameras;
+    const cam = cams?.[0] || renderer.xr.getCamera();
+    ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    gRay.setFromCamera(ndc, cam);
+    gPlane.set(new THREE.Vector3(0, 1, 0), -board.position.y);
+    return gRay.ray.intersectPlane(gPlane, out);
+  }
+  function gestureState() {
+    const pts = [...gesture.touches.values()];
+    if (!pts.length) return null;
+    const mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    const st = { n: pts.length, mid, floor: floorPoint(mid[0], mid[1], new THREE.Vector3()) };
+    if (pts.length >= 2) {
+      st.dist = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+      st.ang = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+    }
+    return st;
+  }
+  let gPrev = null;
+  const gestureOK = () => overlayMode && placed && !roomScale;
+  function onTouch(e) {
+    if (!gestureOK()) return;
+    for (const t of e.changedTouches) {
+      if (e.type === "touchstart") {
+        if (t.target.closest?.("#hud, #pill")) continue;
+        gesture.touches.set(t.identifier, [t.clientX, t.clientY]);
+        if (gesture.touches.size === 1) gesture.moved = false;
+      } else if (e.type === "touchmove") {
+        if (gesture.touches.has(t.identifier)) gesture.touches.set(t.identifier, [t.clientX, t.clientY]);
+      } else gesture.touches.delete(t.identifier);
+    }
+    if (!gesture.touches.size) { if (gPrev) markLayout(); gPrev = null; return; }
+    const now = gestureState();
+    if (e.type !== "touchmove" || !gPrev || now.n !== gPrev.n) { gPrev = now; return; }   // new finger: re-anchor
+    e.preventDefault();
+    const boardW = board.scale.x * Math.max(1, ctx.mapSize());
+    const nearBoard = (p) => p && Math.hypot(p.x - board.position.x, p.z - board.position.z) < boardW * 1.5;
+    if (now.floor && gPrev.floor && now.floor.distanceTo(gPrev.floor) < boardW) {
+      // slide with the fingers (a grazing view of the floor can jump the point far away: ignore those)
+      board.position.x += now.floor.x - gPrev.floor.x;
+      board.position.z += now.floor.z - gPrev.floor.z;
+      if (now.floor.distanceTo(gPrev.floor) > 0.002) { gesture.moved = true; gesture.lastMove = performance.now(); }
+    }
+    if (now.n >= 2 && gPrev.dist > 10) {
+      // pivot: the floor point between the fingers if it's on or near the board, else the board's centre
+      const pivot = nearBoard(now.floor) ? now.floor : board.position.clone();
+      const k = Math.min(1.5, Math.max(0.67, now.dist / gPrev.dist));
+      const da = -(now.ang - gPrev.ang);
+      const minS = 0.05 / Math.max(1, ctx.mapSize()), maxS = 6 / Math.max(1, ctx.mapSize());
+      const kk = Math.min(maxS, Math.max(minS, board.scale.x * k)) / board.scale.x;
+      // scale and turn about the floor point between the fingers
+      const off = new THREE.Vector3().subVectors(board.position, pivot);
+      off.y = 0; off.multiplyScalar(kk).applyAxisAngle(Y_UP, da);
+      board.position.x = pivot.x + off.x; board.position.z = pivot.z + off.z;
+      board.scale.multiplyScalar(kk);
+      board.rotateOnWorldAxis(Y_UP, da);
+      if (Math.abs(kk - 1) > 0.003 || Math.abs(da) > 0.003) { gesture.moved = true; gesture.lastMove = performance.now(); }
+    }
+    gPrev = now;
+  }
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"])
+    uiRoot?.addEventListener(type, onTouch, { passive: false });
+
   // ------------------------------------------------------------ remembered layout
   // Saved in localStorage (per browser, so per headset). The board's pose is kept as a persistent
   // spatial anchor where the browser supports it (Quest Browser does), so next time the board comes back
   // to the same spot in your room without placing it. The info panel and PC screen are stored relative
   // to the board; tilt and the board's size too. Without anchors you place the board as usual and the
   // panels come back around it.
-  const LAYOUT_KEY = "sc2viz.layout.v1";
+  const LAYOUT_KEY = handheld ? "sc2viz.layout.v1.handheld" : "sc2viz.layout.v1";
   let layoutDirty = 0, savingAnchor = false, restoring = null; // restoring: { anchor, saved } until it's located
   const readLayout = () => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch { return null; } };
   const writeLayout = (l) => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(l)); } catch {} };
@@ -1047,5 +1128,6 @@ export function setupXR(ctx) {
   return { update, toggleRoomScale, setTilt, get tilt() { return tilt; }, get roomScale() { return roomScale; },
            get presenting() { return !!session; }, get placed() { return placed; }, get hover() { return hoverKey; },
            get teleVisible() { return teleMarker.visible; }, get overlay() { return overlayMode; },
-           exit: () => session?.end(), placeAgain: () => { if (roomScale) toggleRoomScale(); placed = false; }, grips, handDots, handLines, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
+           exit: () => session?.end(), __forceOverlay: () => { overlayMode = true; document.body.classList.add("xr-overlay"); hud.visible = false; } /* tests only */,
+           placeAgain: () => { if (roomScale) toggleRoomScale(); placed = false; }, grips, handDots, handLines, get card() { return card.visible ? { id: cardId, pinned } : null; }, get scrubLoop() { return scrubLoop; }, listPanel: list.mesh, hands, hud };
 }

@@ -31,6 +31,7 @@
   #ui { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
   #hud, #pill, #tip { pointer-events: auto; }
   #tip { pointer-events: none; }
+  body.xr-overlay #ui { pointer-events: auto; touch-action: none; }   /* phone AR: the overlay takes the board gestures */
   body.xr:not(.xr-overlay) #hud, body.xr #help, body.xr:not(.xr-overlay) #pill { display: none; }
   /* minimized: the panel folds away to a pill (play/pause, clock, open) */
   #pill { position: fixed; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px;
