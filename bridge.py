@@ -263,8 +263,9 @@ class SC2:
                 "-dataDir", self.root, "-tempDir", self.temp_dir()]
         if data_version:
             args += ["-dataVersion", data_version]
-        log(f"launching SC2 build {build} on port {self.port}")
+        log(f"launching SC2 build {build}" + (f" (data {data_version[:8]})" if data_version else "") + f" on port {self.port}")
         self.build = build
+        self.data_version = data_version
         self.proc = subprocess.Popen(args, cwd=os.path.join(self.root, "Support64"))
         with open(os.path.join(HERE, ".sc2pid"), "w") as f:
             f.write(str(self.proc.pid))
@@ -559,10 +560,26 @@ async def run_sc2(hub, args):
     game = SC2(args.sc2, args.sc2_port)
     game.sc = sc
     build = await game.launch()
+    failed = set()
     try:
         while True:
             hub.load_request = None
-            replay = await play_replay(hub, game, sc, data_pb2, common_pb2, args, os.path.abspath(replay), build)
+            try:
+                replay = await play_replay(hub, game, sc, data_pb2, common_pb2, args, os.path.abspath(replay), build)
+            except RuntimeError as e:
+                if "start_replay failed" not in str(e):
+                    raise
+                # this replay won't start: say so and move on to the next newest one
+                log(f"can't play {os.path.basename(replay)}: {e}")
+                await hub.broadcast({"type": "error", "message": f"Can't play {os.path.basename(replay)}: {e}"})
+                failed.add(os.path.abspath(replay))
+                left = [r["path"] for r in list_replays() if os.path.abspath(r["path"]) not in failed]
+                if not left:
+                    raise
+                replay = left[0]
+                await game.close()
+                build = await game.launch()
+                continue
             build = game.build
     finally:
         await game.close()
@@ -574,7 +591,9 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
     if True:
         info = (await game.req(replay_info=sc.RequestReplayInfo(replay_path=replay))).replay_info
         log(f"map: {info.map_name}  replay build {info.base_build}  length {info.game_duration_seconds:.0f}s")
-        if info.base_build != build:
+        # match the replay's build *and* data version: a game update can change the data under the same build,
+        # and then replays only start (otherwise "MissingReplay") with SC2 launched on the data they were made with
+        if info.base_build != build or (info.data_version and info.data_version != getattr(game, "data_version", None)):
             vers = game.versions()
             if info.base_build not in vers:
                 msg = (f"{os.path.basename(replay)} is from game build {info.base_build}, which isn't installed "
@@ -603,14 +622,30 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
             hub.restart_requested = False
             opts = sc.InterfaceOptions(raw=True, score=True, show_cloaked=True,
                                        show_burrowed_shadows=True, raw_crop_to_playable_area=False)
-            sr = (await game.req(start_replay=sc.RequestStartReplay(
-                replay_path=replay, observed_player_id=1, options=opts,
-                disable_fog=True, realtime=False))).start_replay
-            if sr.error:
+            req = sc.RequestStartReplay(replay_path=replay, observed_player_id=1, options=opts,
+                                        disable_fog=True, realtime=False)
+            resp = await game.req(start_replay=req)
+            sr = resp.start_replay
+            if sr.error and resp.status == sc.Status.Value("in_replay"):
+                # SC2 sometimes reports an error (e.g. MissingReplay) yet starts the replay anyway
+                log(f"start_replay reported {sc.ResponseStartReplay.Error.Name(sr.error)} but the replay is running; carrying on")
+                sr = None
+            if sr and sr.error:
+                # someone else's replay: SC2 may not resolve its map by itself; hand it the map from the Battle.net cache
+                log(f"start_replay: {sc.ResponseStartReplay.Error.Name(sr.error)}; retrying with the map from the Battle.net cache")
+                cached = await asyncio.to_thread(find_cached_map, info.map_name)
+                if cached:
+                    with open(cached, "rb") as f:
+                        req.map_data = f.read()
+                    resp = await game.req(start_replay=req)
+                    sr = resp.start_replay
+                    if sr.error and resp.status == sc.Status.Value("in_replay"):
+                        sr = None
+            if sr and sr.error:
                 why = sc.ResponseStartReplay.Error.Name(sr.error)
                 hint = (" — SC2 doesn't have this game's map. Play or watch anything on it once in StarCraft II "
                         "so Battle.net downloads it." if why in ("InvalidMapData", "MissingMap") else "")
-                raise RuntimeError(f"start_replay failed: {why} {sr.error_details}{hint}")
+                raise RuntimeError(f"start_replay failed: {why} {sr.error_details} (status {sc.Status.Name(resp.status)}){hint}")
             await send_map_and_types(hub, game, sc, data_pb2, info.map_name)
             await hub.broadcast({"type": "reset"})
             if seek_to:
