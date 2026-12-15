@@ -33,12 +33,25 @@ down and watch where each player's camera is.
      user with no player slot).
    - Games vs the AI only have the human's camera. Live games stay on your own camera.
    - Recordings: store the camera tracks in the header; the viewer interpolates them.
-2. **Stats.**
+2. **Production at buildings.** Show what each building is making, with progress.
+   - A small floating icon or mini model of the unit or upgrade, with a progress ring, above the building.
+   - A switch: all production / major only (tech, expensive units, upgrades) / selected or pinned buildings
+     only.
+   - **Data:** SC2 sends live orders only for player 1 (checked: none of the AI's ~26k building samples
+     have orders). So rebuild it from the replay's tracker events for every player:
+     - units: `SUnitBornEvent` gives the unit, the building that made it and the finish time; subtract the
+       unit's build time (game data) to get the start;
+     - upgrades: `SUpgradeEvent` at finish, minus research time, at the building that researches it;
+     - Zerg: eggs and morphs from `SUnitInitEvent` / `SUnitTypeChangeEvent`.
+     - Tracker tags map to API tags (index << 18 | recycle), so they line up with the units on the board.
+   - Limits: cancelled production isn't logged; Chrono Boost and other speed-ups make start times
+     approximate. Live games can use the live orders for your own buildings.
+3. **Stats.**
    - Per player, on the panel: supply, income (minerals/gas per minute), workers, army value.
    - An army-value graph under the timeline (from the replay's tracker events: `SPlayerStatsEvent`
      every 10 s has all of these, read with no SC2).
    - Production and upgrade queues on the unit card, and an upgrades line per player.
-3. **More games, automated.**
+4. **More games, automated.**
    - Drop replays in `replays\inbox\`. The bridge sorts them by build and map:
      - it records what it can;
      - it lists what needs opening once in SC2 (missing build or map);
@@ -46,13 +59,17 @@ down and watch where each player's camera is.
    - Claude then pulls, converts and pushes.
    - Spawning Tool and other replay packs: download by hand (the sandbox can't), or by script on the PC.
    - Recordings index page: list by matchup, player, map and length; filters.
-4. **Art pass.** See "Art pass notes" below. The specs are data, so it can start in parallel with 1–3.
-5. **Live mode** once an older build is installed. Then click the board to move your in-game camera.
-6. **Sports MR spin-off:** football first, tied to the TV remote. Separate project.
+5. **Art pass: stylized miniatures** (decided). See "Art pass notes" below. The specs are data, so it can run
+   in parallel with 1–4.
+6. **Live mode** once an older build is installed. Then click the board to move your in-game camera.
+7. **Sports MR spin-off:** football first, tied to the TV remote. Separate project.
 
 ## Art pass notes
-- **Direction first, one page:** faithful-ish SC2 silhouettes vs a stylised tabletop-miniature look (chunky,
-  bevelled, painted-mini colours). The current specs lean miniature; decide before reworking 111 models.
+- **Direction: stylized tabletop miniatures** (chunky, bevelled, painted-mini colours). A faithful SC2-like
+  set may follow, so keep art in *style sets*: `models/<style>/…`, chosen in the panel (default "miniature").
+  Same part and material naming across styles, so team colour, LOD and animation work for any style.
+- **First:** a one-page art direction (palette per race, bevel and proportion rules, base plates, how
+  team colour is applied), then one race end to end.
 - **Budget**, kept by the near/far LOD split:
   - near: about 1.5k triangles per unit, 4k per building;
   - far: a few hundred.
