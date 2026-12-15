@@ -1041,11 +1041,14 @@ async def run_record(hub, args):
     paths = []
     if args.inbox:
         os.makedirs(os.path.join(INBOX, "done"), exist_ok=True)
-        paths = sorted(glob.glob(os.path.join(INBOX, "*.SC2Replay")))
+        # anything with a copy in done/ was recorded already
+        paths = [p for p in sorted(glob.glob(os.path.join(INBOX, "*.SC2Replay")))
+                 if not os.path.exists(os.path.join(INBOX, "done", os.path.basename(p)))]
     for p in ([] if args.inbox else (args.record_replays or [args.replay or find_newest_replay()])):
         p = os.path.join(HERE, p) if not os.path.isabs(p) else p
         paths += sorted(glob.glob(os.path.join(p, "*.SC2Replay"))) if os.path.isdir(p) else [p]
     waiting = []
+    recorded = []
     out_dir = os.path.join(WEB, "recordings")
     os.makedirs(out_dir, exist_ok=True)
     game = SC2(args.sc2, args.sc2_port)
@@ -1116,16 +1119,31 @@ async def run_record(hub, args):
                 json.dump(index, f, indent=1)
             hub.recorder = None
             if args.inbox:
-                shutil.move(path, os.path.join(INBOX, "done", os.path.basename(path)))
+                recorded.append(path)
     finally:
         await game.close()
+    # moved once SC2 has closed (Windows won't move a file SC2 still has open); a copy already in done/ counts as recorded
+    for path in recorded:
+        dest = os.path.join(INBOX, "done", os.path.basename(path))
+        for _ in range(10):
+            try:
+                if os.path.exists(dest):
+                    os.remove(path)
+                else:
+                    shutil.move(path, dest)
+                break
+            except OSError:
+                await asyncio.sleep(1)
+        else:
+            log(f"inbox: couldn't move {os.path.basename(path)} to done/ (in use?); it's recorded and will be skipped")
     if args.inbox:
         inbox_status(waiting)
         log(f"inbox: {len(paths) - len(waiting)} recorded, {len(waiting)} waiting (see replays/inbox/STATUS.txt). Watching for new replays…")
         seen = {os.path.basename(p) for p in paths}
         while True:
             await asyncio.sleep(20)
-            now = {os.path.basename(p) for p in glob.glob(os.path.join(INBOX, "*.SC2Replay"))}
+            now = {os.path.basename(p) for p in glob.glob(os.path.join(INBOX, "*.SC2Replay"))
+                   if not os.path.exists(os.path.join(INBOX, "done", os.path.basename(p)))}
             if now - seen:
                 log("inbox: new replays; recording them")
                 return await run_record(hub, args)
