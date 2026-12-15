@@ -402,6 +402,16 @@ export function setupTimeline(ctx) {
     return out;
   }
 
+  // ids of buildings making something now (for a working glow), cached per loop
+  let busyLoop = -1, busySet = new Set();
+  function busy(loop) {
+    loop = Math.round(loop);
+    if (loop === busyLoop) return busySet;
+    busyLoop = loop; busySet = new Set();
+    if (prod.length) for (const [id, rows] of activeAt(loop)) if (rows.some((r) => r[3] !== "build")) busySet.add(id);
+    return busySet;
+  }
+
   // ------------------------------------------------------------------ public
   function set(msg) {
     clear();
@@ -419,7 +429,7 @@ export function setupTimeline(ctx) {
     }
   }
   function clear() {
-    tl = null; prod = []; stats = {};
+    tl = null; prod = []; stats = {}; busyLoop = -1; busySet = new Set();
     for (const c of cams) c.cam.dispose();
     cams = [];
     for (const h of holoMeshes.values()) h.mesh.count = 0;
@@ -436,7 +446,7 @@ export function setupTimeline(ctx) {
   }
   const cycle = (k, opts) => { state[k] = opts[(opts.indexOf(state[k]) + 1) % opts.length]; save(k, state[k]); for (const c of cams) c.cam.reset(); return state[k]; };
   return {
-    set, clear, update, statsAt, upgradesAt, armySeries, producingAt, prettyUpgrade,
+    set, clear, update, busy, statsAt, upgradesAt, armySeries, producingAt, prettyUpgrade,
     get loaded() { return !!tl; },
     get hasCams() { return cams.some((c) => !c.obs); },
     get players() { return tl?.players || {}; },

@@ -64,6 +64,25 @@ export const MATERIALS = {
 };
 export const TEAM_MAT = "team";
 
+// ---------------------------------------------------------------------------------------------
+// LOOKS ("style sets"). A look changes how the same specs are drawn; later a look can also bring its own
+// spec folder (models/<look>/…, e.g. a faithful SC2 set) and the panel picks between them.
+//   classic — the first pass: plain PBR plastic
+//   painted — a painted tabletop miniature: warmer, more saturated palette, soft light bands, a dark
+//             wash low on the model, drybrushed highlights on up-facing and top surfaces, a varnish rim,
+//             faint brush grain
+// Options (each a prototype variant):
+//   team:   "panels" (team-coloured armour panels) | "trim" (panels in hull colour with team pinstripes)
+//           | "full" (the hull itself takes some of the team colour)
+//   chunky: true — heroic miniature proportions for units (wider, a touch shorter)
+//   bases:  "round" — units stand on round bases with a team-coloured rim (drawn by the board)
+export const PAINTED = {
+  hull:   0xa9aeb3, dark: 0x34373f, metal: 0xbdb5a3, hazard: 0xe8ac24, vent: 0x1f2126,
+  flesh:  0xa25670, carapace: 0x4d2b48, chitin: 0xe0cb9c,
+  gold:   0xeab64a, ivory: 0xf1e6c8, void: 0x33264f,
+};
+const HULLISH = new Set(["hull", "carapace", "ivory"]);
+
 export function makeMaterial(key) {
   const m = MATERIALS[key] || MATERIALS.hull;
   return new THREE.MeshStandardMaterial({ ...m, flatShading: false });
@@ -138,7 +157,8 @@ function placements(p) {
  * Build a model spec into one merged geometry per material.
  * Returns { name, footprint, groups: [{ mat, geometry }], height, partCount }
  */
-export function buildModel(spec, { lod = 0 } = {}) {
+export function buildModel(spec, { lod = 0, chunky = false } = {}) {
+  const squash = chunky && (spec.kind || "building") === "unit" ? new THREE.Matrix4().makeScale(1.18, 0.9, 1.18) : null;
   const byMat = new Map();
   const m4 = new THREE.Matrix4();
   let partCount = 0;
@@ -152,6 +172,7 @@ export function buildModel(spec, { lod = 0 } = {}) {
     base.deleteAttribute("uv");
     for (const pl of placements(p)) {
       m4.compose(pl.pos, pl.q, pl.scale);
+      if (squash) m4.premultiply(squash);
       const g = base.clone().applyMatrix4(m4);
       const mat = MATERIALS[p.mat] ? p.mat : "hull";
       if (!byMat.has(mat)) byMat.set(mat, []);
@@ -184,16 +205,25 @@ function partSize(p) {
  * One geometry for the whole model, for the shared board material (makeBoardMaterial): each vertex
  * carries its material's colour, glow, roughness/metalness and whether it takes the team colour.
  */
-export function mergeModel(model) {
+export function mergeModel(model, { look = "classic", team: teamMode = "panels" } = {}) {
+  const painted = look === "painted";
+  const H = model.height || 1;
   const parts = model.groups.map(({ mat, geometry }) => {
     const m = MATERIALS[mat] || MATERIALS.hull;
     const g = geometry.clone(), n = g.attributes.position.count;
-    const c = new THREE.Color(m.color), e = new THREE.Color(m.emissive ?? 0).multiplyScalar(m.emissiveIntensity ?? 1);
-    const col = new Float32Array(n * 3), emi = new Float32Array(n * 3), rm = new Float32Array(n * 2), team = new Float32Array(n);
+    const c = new THREE.Color(painted && PAINTED[mat] != null ? PAINTED[mat] : m.color), e = new THREE.Color(m.emissive ?? 0).multiplyScalar(m.emissiveIntensity ?? 1);
+    // painted: a little rougher and less metallic, like acrylic over primer
+    const rough = painted ? Math.min(0.9, (m.roughness ?? 0.6) + 0.15) : m.roughness ?? 0.6;
+    const metal = painted ? (m.metalness ?? 0.1) * 0.5 : m.metalness ?? 0.1;
+    const tv = mat === TEAM_MAT ? 1 : teamMode === "full" && HULLISH.has(mat) ? 0.38 : 0;
+    const col = new Float32Array(n * 3), emi = new Float32Array(n * 3), rm = new Float32Array(n * 2), team = new Float32Array(n), hh = new Float32Array(n);
+    const pos = g.attributes.position;
     for (let i = 0; i < n; i++) {
       col.set([c.r, c.g, c.b], i * 3); emi.set([e.r, e.g, e.b], i * 3);
-      rm[i * 2] = m.roughness ?? 0.6; rm[i * 2 + 1] = m.metalness ?? 0.1; team[i] = mat === TEAM_MAT ? 1 : 0;
+      rm[i * 2] = rough; rm[i * 2 + 1] = metal; team[i] = tv;
+      hh[i] = Math.min(1, Math.max(0, pos.getY(i) / H));
     }
+    g.setAttribute("aH", new THREE.BufferAttribute(hh, 1));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.setAttribute("aEmissive", new THREE.BufferAttribute(emi, 3));
     g.setAttribute("aRM", new THREE.BufferAttribute(rm, 2));
@@ -210,30 +240,74 @@ export function mergeModel(model) {
  * Per instance: instanceColor = team colour; aTint (vec4) = colour for the non-team parts in rgb,
  * and a white flash in a (hit flash).
  */
-let boardMaterial = null;
-export function makeBoardMaterial() {
-  if (boardMaterial) return boardMaterial;
+const boardMaterials = new Map();
+export function makeBoardMaterial({ look = "classic", team = "panels" } = {}) {
+  const key = look + "/" + team;
+  if (boardMaterials.has(key)) return boardMaterials.get(key);
+  const painted = look === "painted", trim = team === "trim";
   const m = new THREE.MeshStandardMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>
-attribute vec3 aEmissive; attribute vec2 aRM; attribute float aTeam; attribute vec4 aTint;
-varying vec3 vEmis; varying vec2 vRM;`)
+attribute vec3 aEmissive; attribute vec2 aRM; attribute float aTeam; attribute vec4 aTint; attribute float aH;
+varying vec3 vEmis; varying vec2 vRM; varying float vH; varying vec3 vWN; varying vec3 vObjP; varying float vTeam;`)
       .replace("#include <color_vertex>", `
 vColor = color.xyz;
+float teamAmt = aTeam;
+${trim ? "teamAmt = 0.0;   // trim: panels in hull colour; the stripes come in the fragment shader" : ""}
 #ifdef USE_INSTANCING_COLOR
-vColor *= mix(aTint.xyz, instanceColor.xyz, aTeam);
-#endif
+vColor *= mix(aTint.xyz, instanceColor.xyz, teamAmt);
+vTeam = aTeam;
 vEmis = aEmissive * aTint.xyz + vec3(aTint.w * 0.9);
-vRM = aRM;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vEmis; varying vec2 vRM;")
+${trim ? "if (aTeam > 0.5) vColor = mix(vec3(0.66, 0.68, 0.71), vColor, 0.0) * aTint.xyz;" : ""}
+#else
+vTeam = 0.0;${trim ? " vInstanceTeam = vec3(1.0);" : ""}
+vEmis = aEmissive;
+#endif
+vRM = aRM; vH = aH; vObjP = position;`)
+      .replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
+#ifdef USE_INSTANCING
+vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+vWN = normalize(mat3(modelMatrix) * objectNormal);
+#endif`);
+    let frag = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+varying vec3 vEmis; varying vec2 vRM; varying float vH; varying vec3 vWN; varying vec3 vObjP; varying float vTeam;
+float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRM.x;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vRM.y;")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vEmis;");
+    if (trim) frag = frag.replace("#include <color_fragment>", `#include <color_fragment>
+// team colour as pinstripes on the armour panels (vTeam is 0 without per-instance colour)
+if (vTeam > 0.5) { float st = step(0.74, fract(vObjP.y * 7.0 + vObjP.x * 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vInstanceTeam, st); }`).replace("#include <common>", "#include <common>\nvarying vec3 vInstanceTeam;");
+    if (painted) frag = frag.replace("#include <opaque_fragment>", `
+{
+  vec3 base = diffuseColor.rgb;
+  float lum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+  float band = floor(lum * 3.0 + 0.5) / 3.0;                         // soft light bands
+  outgoingLight *= mix(1.0, (band + 0.06) / (lum + 0.06), 0.5);
+  outgoingLight *= mix(0.5, 1.0, smoothstep(0.0, 0.65, vH));          // wash pooled low on the model
+  float up = smoothstep(0.55, 0.95, vWN.y);
+  outgoingLight += base * (0.26 * up + 0.1 * smoothstep(0.7, 1.0, vH)); // drybrush on tops
+  float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  outgoingLight += base * rim * 0.22;                                 // varnish sheen
+  outgoingLight *= 0.93 + 0.1 * vnoise(vObjP * 22.0);                 // brush grain
+  float g = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+  outgoingLight = mix(vec3(g), outgoingLight, 1.18);                  // a touch more saturated
+}
+#include <opaque_fragment>`);
+    sh.fragmentShader = frag;
+    if (trim) sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vInstanceTeam;")
+      .replace("vTeam = aTeam;", "vTeam = aTeam; vInstanceTeam = instanceColor.xyz;");
   };
-  m.customProgramCacheKey = () => "sc2-board-model";
-  return (boardMaterial = m);
+  m.customProgramCacheKey = () => "sc2-board-model-" + key;
+  boardMaterials.set(key, m);
+  return m;
 }
 
 /** World-units scale for a model drawn at a unit with SC2 radius r. */

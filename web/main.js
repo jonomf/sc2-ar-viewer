@@ -227,6 +227,10 @@ const layers = {
 layers.bar.castShadow = false;
 layers.sel = makeLayer(new THREE.RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), { roughness: 1, emissive: 0x1f7a3a });
 layers.sel.castShadow = false;
+// round miniature bases (LOOK.bases === "round"): a dark disc and a team-coloured rim under each ground unit
+layers.base = makeLayer(up(new THREE.CylinderGeometry(0.96, 1, 0.12, 28), 0.06), { roughness: 0.8, color: 0x26282d });
+layers.baseRim = makeLayer(up(new THREE.CylinderGeometry(1.012, 1.016, 0.055, 28, 1, true), 0.06), { roughness: 0.5, side: THREE.DoubleSide, emissive: 0x111111 });
+layers.base.castShadow = false; layers.baseRim.castShadow = false;
 const selColor = new THREE.Color(0x45e27a);
 const selected = new Set();
 // the unit's "nose" so facing reads at a glance
@@ -248,23 +252,44 @@ function category(row) {
 
 // ---------------------------------------------------------------- building models (web/models/*.json, hot-reloaded)
 const MODEL_CAP = 512;
+// the look (modelkit.js LOOKS): painted miniatures by default; variants for the prototypes menu (prototypes.html)
+const lsGet = (k, d) => { try { return localStorage.getItem("sc2." + k) ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem("sc2." + k, v); } catch { /* private mode */ } };
+const LOOK = {
+  look: params.get("look") || lsGet("look", "painted"),          // painted | classic
+  team: params.get("team") || lsGet("team", "panels"),           // panels | trim | full
+  chunky: (params.get("chunky") ?? lsGet("chunky", "0")) === "1",
+  bases: params.get("bases") || lsGet("bases", "none"),          // none | round
+  outline: (params.get("outline") ?? lsGet("outline", "0")) === "1", // ink outlines (one more draw per model)
+  anim: (params.get("anim") ?? lsGet("anim", "1")) !== "0",      // walk bob, hover, working glow
+};
+let lastModels = null;
+function outlineMaterial(h) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { uW: { value: 0.022 * Math.max(0.6, Math.min(h, 6)) } },
+    vertexShader: "uniform float uW; void main() { vec3 p = position + normal * uW; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0); }",
+    fragmentShader: "void main() { gl_FragColor = vec4(0.05, 0.05, 0.06, 1.0); }",
+  });
+}
 let modelTypes = {};              // SC2 unit type name -> model name
 const modelLayers = new Map();    // model name -> { model, meshes: [{ mesh, team }] }
-function rebuildModels({ index, specs, errors }) {
+function rebuildModels(arg) {
+  lastModels = arg;
+  const { index, specs } = arg, errors = [...arg.errors];
   for (const { meshes } of modelLayers.values())
-    for (const { mesh } of meshes) { world.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); }
+    for (const { mesh, outline } of meshes) { world.remove(mesh); if (outline) { world.remove(outline); outline.material.dispose(); } mesh.geometry.dispose(); mesh.dispose(); }
   modelLayers.clear();
   modelTypes = index?.types || {};
   for (const [name, spec] of Object.entries(specs)) {
     let model;
-    try { model = buildModel(spec); } catch (e) { errors.push(e.message); continue; }
+    try { model = buildModel(spec, { chunky: LOOK.chunky }); } catch (e) { errors.push(e.message); continue; }
     let far;
-    try { far = buildModel(spec, { lod: 1 }); } catch { far = model; }
+    try { far = buildModel(spec, { lod: 1, chunky: LOOK.chunky }); } catch { far = model; }
     // two meshes per model: full detail for units you're close to, a cheap one for the rest
     const meshes = [model, far].map((m) => {
-      const geometry = mergeModel(m);
+      const geometry = mergeModel(m, LOOK);
       geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array(MODEL_CAP * 4), 4).setUsage(THREE.DynamicDrawUsage));
-      const mesh = new THREE.InstancedMesh(geometry, makeBoardMaterial(), MODEL_CAP);
+      const mesh = new THREE.InstancedMesh(geometry, makeBoardMaterial(LOOK), MODEL_CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.setColorAt(0, white);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -273,6 +298,14 @@ function rebuildModels({ index, specs, errors }) {
       world.add(mesh);
       return { mesh, tint: geometry.attributes.aTint };
     });
+    // ink outline: the same instances drawn again, back faces pushed out along the normals, in near-black
+    if (LOOK.outline) for (const L of meshes) {
+      const o = new THREE.InstancedMesh(L.mesh.geometry, outlineMaterial(model.height), MODEL_CAP);
+      o.instanceMatrix = L.mesh.instanceMatrix;
+      o.frustumCulled = false; o.count = 0; o.visible = false;
+      world.add(o);
+      L.outline = o;
+    }
     if (far !== model) far.groups.forEach((g) => g.geometry.dispose());
     model.groups.forEach((g) => g.geometry.dispose());
     modelLayers.set(name, { model, meshes, hi: meshes[0], lo: meshes[1] });
@@ -280,6 +313,28 @@ function rebuildModels({ index, specs, errors }) {
   const el = document.getElementById("modelerr");
   if (el) el.textContent = errors.length ? "Model errors: " + errors.join(" · ") : "";
   if (errors.length) console.warn("model errors", errors);
+}
+function setLook(k, v) {
+  LOOK[k] = v; lsSet(k, typeof v === "boolean" ? (v ? "1" : "0") : v);
+  if (lastModels) rebuildModels(lastModels);
+}
+function updateLookButtons() {
+  const b = (id) => document.getElementById(id);
+  b("lklook").textContent = `Look: ${LOOK.look}`;
+  b("lkteam").textContent = `Team: ${LOOK.team}`;
+  b("lkbases").textContent = `Bases: ${LOOK.bases === "round" ? "round" : "off"}`;
+  b("lkchunky").textContent = `Chunky: ${LOOK.chunky ? "on" : "off"}`;
+  b("lkoutline").textContent = `Ink: ${LOOK.outline ? "on" : "off"}`;
+}
+{
+  const next = (opts, v) => opts[(opts.indexOf(v) + 1) % opts.length];
+  const b = (id) => document.getElementById(id);
+  b("lklook").onclick = () => { setLook("look", next(["painted", "classic"], LOOK.look)); updateLookButtons(); };
+  b("lkteam").onclick = () => { setLook("team", next(["panels", "trim", "full"], LOOK.team)); updateLookButtons(); };
+  b("lkbases").onclick = () => { setLook("bases", LOOK.bases === "round" ? "none" : "round"); updateLookButtons(); };
+  b("lkchunky").onclick = () => { setLook("chunky", !LOOK.chunky); updateLookButtons(); };
+  b("lkoutline").onclick = () => { setLook("outline", !LOOK.outline); updateLookButtons(); };
+  updateLookButtons();
 }
 watchModels(rebuildModels, { bridge: !new URLSearchParams(location.search).has("rec") && !document.querySelector('meta[name="sc2-mode"]') });
 // index.json "types" values are a model name, or { "model": name, "scaleY": 0.35, "scale": 1.2 } for per-type tweaks
@@ -337,6 +392,7 @@ function render() {
   const rows = pair ? pair.b.rows : [];
   updateCamOutline(pair);
   const t = pair ? pair.t : 1;
+  const busy = tline.busy(dispLoop);
 
   // geysers with a refinery built on them are hidden so the vent doesn't poke through the model
   const covered = new Set();
@@ -381,6 +437,27 @@ function render() {
     tmp.position.set(x, Y, -y);
     tmp.rotation.set(0, facing, 0);
     let top = 1;
+    let bob = 0, lean = 0;
+    if (LOOK.anim && owner >= 1 && owner <= 15) {
+      if (cat === "ground") {
+        // a stepping bob while moving (speed from the two frames either side)
+        const dl = pair.b.loop - pair.a.loop;
+        const v = dl > 0 ? Math.hypot(tx - fx, ty - fy) / dl : 0;          // cells per game loop
+        if (v > 0.01 && !jump) { bob = Math.abs(Math.sin(dispLoop * 0.55 + id * 1.7)) * Math.min(0.12, r * 0.25); lean = Math.min(0.18, v * 2.2); }
+      } else if (cat === "air") bob = Math.sin(now * 0.0021 + id * 2.3) * 0.12;
+    }
+    if (LOOK.bases === "round" && cat === "ground" && owner >= 1 && owner <= 15 && !(flags & FLAG.BURROWED)) {
+      const br = r * 1.05;
+      tmp.position.y = Y; tmp.scale.set(br, 1, br); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
+      const B = layers.base, R = layers.baseRim;
+      if (B.count < MAX_INSTANCES) {
+        B.setMatrixAt(B.count, tmp.matrix); B.setColorAt(B.count, white); B.count++;
+        R.setMatrixAt(R.count, tmp.matrix); R.setColorAt(R.count, color); R.count++;
+      }
+      tmp.position.y = Y + 0.12;
+    }
+    tmp.position.y += bob;
+    tmp.rotation.set(0, facing, 0);
     const mf = (cat === "struct" || cat === "air" || cat === "ground") ? modelFor(type) : null;
     const ml = mf?.ml;
     if (ml) {
@@ -392,8 +469,9 @@ function render() {
       const s = modelScale(ml.model, r) * (mf.opt.scale || 1);
       let sy = s * (mf.opt.scaleY || 1) * ((flags & FLAG.BUILDING) ? 0.55 : 1);
       if (flags & FLAG.BURROWED) sy *= 0.25;
-      // units face their heading (model front = +Z); buildings stay square to the grid
-      tmp.rotation.set(0, ml.model.kind === "unit" ? facing + Math.PI / 2 : 0, 0);
+      // units face their heading (model front = +Z), leaning into a run; buildings stay square to the grid
+      if (ml.model.kind === "unit") { tmp.rotation.set(0, facing + Math.PI / 2, 0, "YXZ"); tmp.rotation.x = lean; }
+      else tmp.rotation.set(0, 0, 0);
       tmp.scale.set(s, sy, s);
       tmp.updateMatrix();
       // near or far version, by how big the unit looks from the camera
@@ -403,7 +481,9 @@ function render() {
       const mesh = L.mesh;
       if (mesh.count < MODEL_CAP) {
         mesh.setMatrixAt(mesh.count, tmp.matrix); mesh.setColorAt(mesh.count, color);
-        L.tint.setXYZW(mesh.count, tint.r, tint.g, tint.b, flash);
+        // a building that's making something glows softly (from the replay's production timeline)
+        const work = LOOK.anim && cat === "struct" && busy.has(id) ? 0.06 + 0.05 * Math.sin(now * 0.004 + id) : 0;
+        L.tint.setXYZW(mesh.count, tint.r, tint.g, tint.b, Math.max(flash, work));
         mesh.count++;
       }
       top = ml.model.height * tmp.scale.y;
@@ -448,7 +528,8 @@ function render() {
     if (L.instanceColor) L.instanceColor.needsUpdate = true;
   }
   // empty meshes are hidden so they cost nothing (not even a skipped draw in each pass and eye)
-  for (const { meshes } of modelLayers.values()) for (const { mesh, tint: tA } of meshes) {
+  for (const { meshes } of modelLayers.values()) for (const { mesh, tint: tA, outline } of meshes) {
+    if (outline) { outline.count = mesh.count; outline.visible = mesh.count > 0; }
     mesh.visible = mesh.count > 0;
     if (!mesh.count) continue;
     mesh.instanceMatrix.needsUpdate = true;
@@ -687,6 +768,8 @@ $("hudtoggle").onclick = () => { const min = document.body.classList.toggle("hud
 // minimize the panel to a pill (play/pause, clock, open) and back
 $("hudmini").onclick = () => document.body.classList.add("hudicon");
 $("pillopen").onclick = () => document.body.classList.remove("hudicon");
+// ?at=12000 (game loop) or ?at=10:30 (game time) starts a recording there
+const toLoop = (v) => { const [m, sec] = String(v).split(":").map(Number); return Math.round((m * 60 + (sec || 0)) * LOOPS_PER_SEC); };
 async function startRecording() {
   $("status").textContent = "loading recordings…"; $("status").className = "";
   try {
@@ -695,6 +778,7 @@ async function startRecording() {
     player = createPlayer({ deliver: onMessage, list, base: "recordings/",
                             onStatus: (t, loading) => { $("status").textContent = t; $("status").className = "ok"; document.body.classList.toggle("loading", !!loading); } });
     await player.open(list.find((e) => e.file === REC)?.file || list[0].file);   // index.json is newest first
+    if (params.get("at")) player.send({ cmd: "seek", loop: Math.round(+params.get("at") * (params.get("at").includes(":") ? 0 : 1)) || toLoop(params.get("at")) });
   } catch (e) {
     $("status").textContent = "recording: " + e.message; $("status").className = "bad";
   }
