@@ -484,7 +484,7 @@ export function setupXR(ctx) {
   }
 
   // ------------------------------------------------------------ info panel (lives in the room, not on the board)
-  const HUD_W = 1024, HUD_H = 496, HUD_M = 0.42;          // canvas px, and metres wide
+  const HUD_W = 1024, HUD_H = 620, HUD_M = 0.42;          // canvas px, and metres wide
   const LIST_H = 660, LIST_PER = 8;
   const mkPanel = (h) => {
     const canvas = document.createElement("canvas");
@@ -516,10 +516,10 @@ export function setupXR(ctx) {
   let frameCount = 0, hudSig = "";
   const canSeek = () => { const i = info(); return i.source === "replay" && i.duration > 0; };
   const fmt = (loop) => { const s = Math.max(0, Math.floor(loop / 22.4)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  const TRACK = { x: 150, y: 262, w: 842, h: 64 };        // hit area; the bar is drawn through its middle
+  const TRACK = { x: 150, y: 300, w: 842, h: 64 };        // hit area; the bar is drawn through its middle
   const trackLoop = (x) => Math.min(1, Math.max(0, (x - TRACK.x - 12) / (TRACK.w - 24))) * info().duration;
 
-  const MARK_Y = 222, MARK_H = 36;
+  const MARK_Y = 250, MARK_H = 36;
   const markX = (m) => TRACK.x + 12 + (TRACK.w - 24) * Math.min(1, m.loop / info().duration);
   // one hit box per timeline marker, rebuilt when the list changes
   let markEls = [], markSrc = null;
@@ -536,16 +536,25 @@ export function setupXR(ctx) {
     return markEls;
   }
   const HUD_EL = [
-    { id: "play", kind: "button", x: 32, y: 262, w: 100, h: 64, disabled: () => !canSeek(), on: () => !info().paused,
+    { id: "play", kind: "button", x: 32, y: 300, w: 100, h: 64, disabled: () => !canSeek(), on: () => !info().paused,
       label: () => (info().paused ? "▶" : "❚❚"), press: () => ctx.togglePause() },
     { id: "track", kind: "track", ...TRACK, disabled: () => !canSeek() },
-    { id: "replays", kind: "button", x: 32, y: 350, w: 360, h: 64, disabled: () => info().source !== "replay" || !info().replays.length,
+    { id: "replays", kind: "button", x: 32, y: 392, w: 360, h: 64, disabled: () => info().source !== "replay" || !info().replays.length,
       on: () => list.mesh.visible, label: () => (list.mesh.visible ? "Hide replays" : "Replays…"),
       press: () => { list.mesh.visible = !list.mesh.visible; if (list.mesh.visible) listPage = Math.floor(currentIndex() / LIST_PER) || 0; drawList(); } },
-    { id: "room", kind: "button", x: 412, y: 350, w: 288, h: 64, on: () => roomScale,
+    { id: "room", kind: "button", x: 412, y: 392, w: 288, h: 64, on: () => roomScale,
       label: () => (roomScale ? "Back to tabletop" : "Room scale"), press: () => toggleRoomScale() },
-    { id: "tilt", kind: "button", x: 720, y: 350, w: 272, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
+    { id: "tilt", kind: "button", x: 720, y: 392, w: 272, h: 64, on: () => tilt && !roomScale, disabled: () => roomScale,
       label: () => (roomScale ? "Tilt (tabletop only)" : `Tilt: ${tilt ? "on" : "off"}`), press: () => setTilt(!tilt) },
+    // the replay's timeline: whose cameras, how much production, which look
+    { id: "tlcams", kind: "button", x: 32, y: 476, w: 300, h: 64, disabled: () => !ctx.timeline?.loaded,
+      label: () => `Cameras: ${ctx.timeline?.state.camsMode ?? "–"}`, press: () => ctx.timeline.cycleCams() },
+    { id: "tlprod", kind: "button", x: 352, y: 476, w: 340, h: 64, disabled: () => !ctx.timeline?.loaded,
+      label: () => { const m = ctx.timeline?.state.prodMode; return `Production: ${m === "focus" ? "pinned" : m ?? "–"}`; },
+      press: () => ctx.timeline.cycleProd() },
+    { id: "tlstyle", kind: "button", x: 712, y: 476, w: 280, h: 64, disabled: () => !ctx.timeline?.loaded,
+      label: () => { const m = ctx.timeline?.state.prodStyle; return `Style: ${m === "holo" ? "hologram" : m ?? "–"}`; },
+      press: () => ctx.timeline.cycleStyle() },
   ];
   const currentIndex = () => {
     const i = info();
@@ -601,12 +610,25 @@ export function setupXR(ctx) {
     g.font = "600 64px system-ui, sans-serif"; g.textAlign = "right";
     g.fillText(i.clock + (i.paused ? " ❚❚" : i.speed !== 1 ? ` ${i.speed}×` : ""), 992, 72);
     g.textAlign = "left"; g.font = "36px system-ui, sans-serif";
-    i.players.forEach((p, k) => {
-      const y = 136 + k * 52;
+    i.players.slice(0, 2).forEach((p, k) => {
+      const y = 128 + k * 62;
+      g.font = "36px system-ui, sans-serif";
       g.fillStyle = p.color; g.fillRect(32, y - 26, 28, 28);
       g.fillStyle = "#d8dde6"; g.fillText(`${p.name} · ${p.race}`, 76, y);
       g.fillStyle = "#8b95a7"; g.textAlign = "right"; g.fillText(`${p.units} units · ${p.structs} bldg`, 992, y); g.textAlign = "left";
+      if (p.statLine) { g.font = "24px system-ui, sans-serif"; g.fillStyle = "#8b95a7"; g.fillText(p.statLine, 76, y + 28); }
     });
+    // army value over the game, behind the timeline bar
+    const army = ctx.timeline?.loaded ? ctx.timeline.armySeries() : null;
+    if (army && i.duration) {
+      const gx0 = TRACK.x + 12, gw = TRACK.w - 24, gy1 = TRACK.y + TRACK.h / 2 - 9, gh = 34;
+      for (const [pid, s] of Object.entries(army.series)) {
+        const p = i.players.find((q) => q.id === +pid);
+        g.beginPath();
+        s.forEach(([l, v], k) => { const x = gx0 + gw * l / i.duration, y = gy1 - gh * v / army.max; k ? g.lineTo(x, y) : g.moveTo(x, y); });
+        g.strokeStyle = p?.color || "#9aa3b2"; g.globalAlpha = 0.75; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1;
+      }
+    }
     // timeline: bar, progress, handle, hover preview
     const seekable = canSeek(), barY = TRACK.y + TRACK.h / 2, x0 = TRACK.x + 12, x1 = TRACK.x + TRACK.w - 12;
     const shown = scrubLoop ?? i.loop, frac = seekable ? Math.min(1, shown / i.duration) : 0;
@@ -650,8 +672,8 @@ export function setupXR(ctx) {
     g.fillStyle = "#6b7588"; g.font = "24px system-ui, sans-serif";
     if (i.perf) {   // ?perf in the URL: frame rate instead of the hint
       g.fillStyle = "#9fe0a8"; g.font = "26px ui-monospace, monospace";
-      g.fillText(`${i.perf.fps} fps · worst ${i.perf.ms} ms · ${i.perf.calls} draws · ${(i.perf.tris / 1000).toFixed(0)}k tris`, 32, 466);
-    } else g.fillText("point + trigger / pinch · drag the timeline · tap a marker to jump to it · grab the panel to move it", 32, 466);
+      g.fillText(`${i.perf.fps} fps · worst ${i.perf.ms} ms · ${i.perf.calls} draws · ${(i.perf.tris / 1000).toFixed(0)}k tris`, 32, 590);
+    } else g.fillText("trigger / pinch to press · drag the timeline · tap a marker to jump · grab the panel to move it", 32, 590);
     if (tipFor) {
       const m = tipFor.m, label = `${fmt(m.loop)}  ${m.label.replace(/P(\d)/g, (_, n) => i.playerName(+n))}`;
       g.font = "600 26px system-ui, sans-serif";
@@ -1117,7 +1139,8 @@ export function setupXR(ctx) {
       const i = info();
       // skip the redraw (and the texture upload) when nothing on the panel changed
       const sig = [hover, hoverX, scrubLoop, i.clock, i.paused, i.speed, i.map, Math.round(i.loop / 20), i.duration, i.markers.length,
-                   roomScale, tilt, list.mesh.visible, i.perf?.fps, ...i.players.map((p) => p.units + "/" + p.structs)].join("|");
+                   roomScale, tilt, list.mesh.visible, i.perf?.fps, ...i.players.map((p) => p.units + "/" + p.structs + p.statLine),
+                   ctx.timeline?.loaded, JSON.stringify(ctx.timeline?.state)].join("|");
       hoverKey = hover; if (hx != null) hoverX = hx;
       if (sig !== hudSig) { hudSig = sig; drawHud(); }
       if (listHoverChanged || now - hudAt > 1000) drawList();
