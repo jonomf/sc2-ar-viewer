@@ -23,20 +23,54 @@ Where things stand, what's waiting on whom, and what's next. Newest decisions at
    - delete the old private claude.ai "SC2 Miniature" artifact (demo only; superseded by Pages);
    - optionally make `C:\Users\jonof\docs\sc2-ar-viz` a git clone so the PC and GitHub stay in sync.
 
-## Next (Claude's suggested order)
-1. **Stats on the board and panel:**
-   - supply, income and army value per player;
-   - an army-value graph on the timeline;
-   - production and upgrade queues.
+## Next (agreed order)
+Not doing: follow cam / auto-director (uncomfortable in room scale, twitchy on a phone). Instead, scale the board
+down and watch where each player's camera is.
 
-   Most of this data already comes through the bridge and the replay event log.
-2. **Follow cam / auto-director:** optionally ride the observed player's camera, or jump to the biggest fight in view. Good on a phone and in room scale.
-3. **More pro games:** a small pipeline for "download a pack → open once in SC2 → `--record` the folder", and a recordings index page.
-4. **Art iteration** (deferred until the above):
-   - lock the model specs, then the Blender export script (Python);
-   - simple animations (walk cycles, turret turns, production glows).
-5. **Live mode** once an older build is installed. Then click on the board to move your in-game camera.
+1. **Every player's camera.** Read camera moves from the replay's game events (`replay.game.events`,
+   `SCameraUpdateEvent`; ~0.4 s for a 20-minute game) in place of the one camera SC2 reports.
+   - One outline per player in their colour, plus the tournament observer's camera when there is one (a third
+     user with no player slot).
+   - Games vs the AI only have the human's camera. Live games stay on your own camera.
+   - Recordings: store the camera tracks in the header; the viewer interpolates them.
+2. **Stats.**
+   - Per player, on the panel: supply, income (minerals/gas per minute), workers, army value.
+   - An army-value graph under the timeline (from the replay's tracker events: `SPlayerStatsEvent`
+     every 10 s has all of these, read with no SC2).
+   - Production and upgrade queues on the unit card, and an upgrades line per player.
+3. **More games, automated.**
+   - Drop replays in `replays\inbox\`. The bridge sorts them by build and map:
+     - it records what it can;
+     - it lists what needs opening once in SC2 (missing build or map);
+     - it commits nothing itself.
+   - Claude then pulls, converts and pushes.
+   - Spawning Tool and other replay packs: download by hand (the sandbox can't), or by script on the PC.
+   - Recordings index page: list by matchup, player, map and length; filters.
+4. **Art pass.** See "Art pass notes" below. The specs are data, so it can start in parallel with 1–3.
+5. **Live mode** once an older build is installed. Then click the board to move your in-game camera.
 6. **Sports MR spin-off:** football first, tied to the TV remote. Separate project.
+
+## Art pass notes
+- **Direction first, one page:** faithful-ish SC2 silhouettes vs a stylised tabletop-miniature look (chunky,
+  bevelled, painted-mini colours). The current specs lean miniature; decide before reworking 111 models.
+- **Budget**, kept by the near/far LOD split:
+  - near: about 1.5k triangles per unit, 4k per building;
+  - far: a few hundred.
+  - Quest needs ≥ 72 fps with ~400 units on screen: check with `?perf` after each batch.
+- **Pipeline:**
+  - JSON spec → three.js preview (live reload, already working) → lock → Python Blender script that builds the
+    same parts and exports glTF.
+  - Add bevels and normals by hand in Blender if needed.
+  - The viewer loads the glTF in place of the spec, falling back to the spec.
+  - Keep the team-colour material slot name ("team") and the part naming, so team colour and animation keep
+    working.
+- **Animation**, cheapest first:
+  - procedural: walk bob, turret yaw toward target, siege-mode toggles, production glow, flyer hover — driven by
+    the data we already have (facing, target, flags);
+  - then named-part pivots in the spec (legs, arms);
+  - skinned meshes only if needed.
+- **Showcase race first:** one race's core army and buildings end to end (spec → Blender → glTF → animation),
+  then repeat the recipe.
 
 ## Known limits
 - **Older games:** replays only play on builds whose `Versions\Base*` folder has an `SC2_x64.exe`. Opening an old replay in the game downloads its build.
