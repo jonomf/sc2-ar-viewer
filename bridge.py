@@ -1421,6 +1421,7 @@ async def main():
         if args.dump_data:
             await run_dump_data(hub, args)
         elif args.record or args.inbox:
+            args.record = args.record or args.inbox      # the inbox records the same way
             await run_record(hub, args)
         elif args.diag_builds:
             await run_diag_builds(hub, args)
