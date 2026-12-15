@@ -4,65 +4,48 @@ Where things stand, what's waiting on whom, and what's next. Newest decisions at
 
 ## Working now
 - **Bridge** (`bridge.py`, `run.bat`): plays your replays through SC2 and streams them to the viewer. A supervisor restarts it when `bridge.py` or `control.json` change.
+  - `--inbox`: records every replay dropped in `replays\inbox\`, moves each to `inbox\done\`, and lists what it can't record yet in `inbox\STATUS.txt` (and on `recordings.html`). Keeps watching.
+  - `--dump-data`: writes `web/data/sc2data.json` (SC2's build and research times), used for production timing.
+- **Timeline from the replay file** (`replay_events.timeline`, no SC2 needed; recordings carry it in their header):
+  - every player's camera (and casters/observers in pro games);
+  - production at buildings for every player: units, upgrades, morphs, construction;
+  - stats: supply, workers, army value, income; army-value graph under the timeline.
 - **Viewer** (desktop, Quest 3 MR, phone/tablet):
-  - Terrain, 111 procedural models.
-  - Smooth motion, fight effects, timeline markers.
-  - Unit info cards, the player-1 camera outline, layout memory.
-  - Screen streaming and minimal hands.
-  - Phone AR with a 2D overlay and touch gestures.
-- **Recordings** (`--record` → `web/recordings/*.sc2rec`, format v2): play with no SC2 or bridge. Six are on the site: 5 of Jono's games and ByuN vs Krystianer.
+  - Terrain, 111 procedural models, **painted-miniature look** (default) with variants: team panels / trim / full,
+    round bases, chunky, ink outlines. Procedural animation: stepping bob and lean, hover, working glow.
+  - Production display: hologram (default) / icon / stack; all / major / selected; buttons in the panel and the MR panel.
+  - Smooth motion, fight effects, timeline markers, unit info cards (with what a building is making), layout memory.
+  - Screen streaming and minimal hands. Phone AR with a 2D overlay and touch gestures.
+- **Pages:** `prototypes.html` (every variant with previews), `recordings.html` (all recordings + the inbox's waiting list).
+- **Recordings** (`web/recordings/*.sc2rec`, format v2): six on the site, all with timelines.
+  `python recording.py augment rec.sc2rec replay.SC2Replay` adds a timeline to an older recording.
 - **Site:** https://jonomf.github.io/sc2-ar-viewer/. GitHub Pages, Source "GitHub Actions"; every push to `main` deploys.
 
 ## Waiting on Jono
-1. **Two pro replays:** open Maru vs Rogue (`78f1ea4a…`) and MaxPax vs Clem (`8275074a…`) from `replays\pro\` once in StarCraft II. That downloads build 98310 and their maps. Then Claude records both.
-2. **Live games:** open an old 5.0.14 replay (e.g. `Acropolis LE (300)`) in StarCraft II to download an older build. On 5.0.17 (98745), live mode fails because SC2 can't create games through its API.
-3. **Quest flicker:** check whether it's gone. Open `https://10.0.0.14:8443/?perf` and read fps (needs ≥ 72). If it still flickers, try `&lod=near`, `&lod=far` and `&shadows=off`.
-4. **Phone AR gestures** (drag, pinch, twist): confirm on the real phone.
-5. **Cleanup:**
+1. **Two pro replays:** open Maru vs Rogue (`78f1ea4a…`) and MaxPax vs Clem (`8275074a…`) from `replays\inbox\` once in StarCraft II. That downloads build 98310 and their maps. The bridge, if running with `--inbox`, then records both by itself.
+2. **Pick from the prototypes** (`prototypes.html`): production style, and which painted-mini variants become defaults.
+3. **Live games:** open an old 5.0.14 replay (e.g. `Acropolis LE (300)`) in StarCraft II to download an older build. On 5.0.17 (98745), live mode fails because SC2 can't create games through its API.
+4. **Quest flicker:** check whether it's gone. Open `https://10.0.0.14:8443/?perf` and read fps (needs ≥ 72). If it still flickers, try `&lod=near`, `&lod=far` and `&shadows=off`.
+5. **Phone AR gestures** (drag, pinch, twist): confirm on the real phone.
+6. **Cleanup:**
    - delete `replays\pro2\` and `sc2-ar-viz.bundle` on the PC;
    - delete the old private claude.ai "SC2 Miniature" artifact (demo only; superseded by Pages);
    - optionally make `C:\Users\jonof\docs\sc2-ar-viz` a git clone so the PC and GitHub stay in sync.
 
 ## Next (agreed order)
-Not doing: follow cam / auto-director (uncomfortable in room scale, twitchy on a phone). Instead, scale the board
-down and watch where each player's camera is.
+Not doing: follow cam / auto-director (uncomfortable in room scale, twitchy on a phone).
 
-1. **Every player's camera.** Read camera moves from the replay's game events (`replay.game.events`,
-   `SCameraUpdateEvent`; ~0.4 s for a 20-minute game) in place of the one camera SC2 reports.
-   - One outline per player in their colour, plus the tournament observer's camera when there is one (a third
-     user with no player slot).
-   - Games vs the AI only have the human's camera. Live games stay on your own camera.
-   - Recordings: store the camera tracks in the header; the viewer interpolates them.
-2. **Production at buildings.** Show what each building is making, with progress.
-   - A small floating icon or mini model of the unit or upgrade, with a progress ring, above the building.
-   - A switch: all production / major only (tech, expensive units, upgrades) / selected or pinned buildings
-     only.
-   - **Data:** SC2 sends live orders only for player 1 (checked: none of the AI's ~26k building samples
-     have orders). So rebuild it from the replay's tracker events for every player:
-     - units: `SUnitBornEvent` gives the unit, the building that made it and the finish time; subtract the
-       unit's build time (game data) to get the start;
-     - upgrades: `SUpgradeEvent` at finish, minus research time, at the building that researches it;
-     - Zerg: eggs and morphs from `SUnitInitEvent` / `SUnitTypeChangeEvent`.
-     - Tracker tags map to API tags (index << 18 | recycle), so they line up with the units on the board.
-   - Limits: cancelled production isn't logged; Chrono Boost and other speed-ups make start times
-     approximate. Live games can use the live orders for your own buildings.
-3. **Stats.**
-   - Per player, on the panel: supply, income (minerals/gas per minute), workers, army value.
-   - An army-value graph under the timeline (from the replay's tracker events: `SPlayerStatsEvent`
-     every 10 s has all of these, read with no SC2).
-   - Production and upgrade queues on the unit card, and an upgrades line per player.
-4. **More games, automated.**
-   - Drop replays in `replays\inbox\`. The bridge sorts them by build and map:
-     - it records what it can;
-     - it lists what needs opening once in SC2 (missing build or map);
-     - it commits nothing itself.
-   - Claude then pulls, converts and pushes.
-   - Spawning Tool and other replay packs: download by hand (the sandbox can't), or by script on the PC.
-   - Recordings index page: list by matchup, player, map and length; filters.
-5. **Art pass: stylized miniatures** (decided). See "Art pass notes" below. The specs are data, so it can run
-   in parallel with 1–4.
-6. **Live mode** once an older build is installed. Then click the board to move your in-game camera.
-7. **Sports MR spin-off:** football first, tied to the TV remote. Separate project.
+Done overnight (Dec 15): every player's camera, production at buildings, stats + army graph, the inbox,
+the painted look and its variants, the prototypes menu. Next:
+1. **Your picks from the prototypes** → defaults. Then the art pass continues: Terran core units and buildings
+   reworked for the miniature proportions (bigger heads/weapons, bevels), named-part animation (turret yaw toward
+   target, siege toggles), then Protoss and Zerg.
+2. **Production polish:** Zerg eggs show holograms (on by "all"); warp-ins aren't shown (no building does them);
+   Chrono Boost makes Protoss start times a little early. Lifted Terran buildings can swap add-ons, so a few
+   items land on the neighbour.
+3. **Recordings index filters** (matchup, player, map, length) once there are more than a handful.
+4. **Live mode** once an older build is installed. Then click the board to move your in-game camera.
+5. **Sports MR spin-off:** football first, tied to the TV remote. Separate project.
 
 ## Art pass notes
 - **Direction: stylized tabletop miniatures** (chunky, bevelled, painted-mini colours). A faithful SC2-like

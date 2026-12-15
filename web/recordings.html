@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC2 miniature · recordings</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #0b0d12; color: #d8dde6; }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 30px 0 8px; }
+  p { color: #9aa3b2; margin: 4px 0 14px; }
+  a.rec { display: flex; gap: 14px; align-items: center; padding: 12px 14px; margin: 8px 0; background: #141922; border: 1px solid #222936;
+          border-radius: 12px; color: inherit; text-decoration: none; }
+  a.rec:hover { border-color: #4a6db0; }
+  .t { flex: 1; } .t b { display: block; color: #eef2f8; } .t span { color: #9aa3b2; font-size: 13px; }
+  .p { font-size: 13px; text-align: right; white-space: nowrap; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .win { color: #9fe0a8; }
+  li { margin: 6px 0; color: #9aa3b2; } li b { color: #d8dde6; }
+  code { background: #1b2130; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Recordings</h1>
+<p>Replays baked for the offline viewer: no StarCraft II, no bridge, works on a phone or in the headset.
+<a href="prototypes.html" style="color:#9cc2ff">Prototypes…</a></p>
+<div id="list">Loading…</div>
+<div id="inbox"></div>
+</main>
+<script>
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const COLORS = { 1: "#e5484d", 2: "#3b82f6", 3: "#2fbf71", 4: "#d6a72e" };
+const min = (d) => (d ? Math.round(d / 22.4 / 60) + " min" : "");
+(async () => {
+  const list = await fetch("recordings/index.json", { cache: "no-store" }).then((r) => r.json()).catch(() => []);
+  document.getElementById("list").innerHTML = list.length ? list.map((e) => {
+    const own = (e.players || []).some((p) => p.name === "Jono");
+    const title = e.title && !own ? e.title : e.name;
+    const players = (e.players || []).map((p) => `<div><span class="sw" style="background:${COLORS[p.id] || "#999"}"></span>${esc(p.name)} · ${esc(p.race || "")}${p.result === "Victory" ? ' <span class="win">won</span>' : ""}</div>`).join("");
+    return `<a class="rec" href="./?rec=${encodeURIComponent(e.file)}"><div class="t"><b>${esc(title)}</b><span>${esc(e.map || "")} · ${min(e.duration)} · ${((e.size || 0) / 1e6).toFixed(1)} MB</span></div><div class="p">${players}</div></a>`;
+  }).join("") : "<p>No recordings yet.</p>";
+  const ib = await fetch("recordings/inbox.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (ib?.waiting?.length)
+    document.getElementById("inbox").innerHTML = `<h2>Waiting in the inbox</h2><p>Updated ${esc(ib.updated)}. These need something on the PC first:</p><ul>` +
+      ib.waiting.map((w) => `<li><b>${esc(w.name || w.file)}</b> — ${esc(w.why)}</li>`).join("") + "</ul>";
+})();
+</script>
+</body>
+</html>

@@ -29,7 +29,10 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 - **Timeline markers** (replays): above the slider, orange diamonds are fights (bigger means more was lost) and dots in a player's colour are expansions. Hover one for details and click to jump there. They're read straight from the replay file when it loads, using Blizzard's `s2protocol`; the bridge installs it itself the first time if it's missing.
 - **Fights:** tracers fly from attacker to target, units flash when hit, and deaths leave a burst, a ring and some debris. SC2 only reports targets for player 1's units in a replay, so shots at player 1 are drawn from the nearest enemy that could have fired them.
 - **Motion** is drawn about 0.2 s behind the newest frame and blended between frames, so units glide even when frames arrive unevenly.
-- **Camera outline:** the white trapezoid on the board shows roughly what player 1's in-game camera is looking at (in a live game, yours). SC2 reports where the camera points but not its exact footprint, so the shape is the default view's, approximately. Add `?cam=0` to hide it.
+- **Cameras:** a trapezoid per player, in their colour, shows roughly what each in-game camera is looking at (read from the replay's game events; in a live game, yours). Pro games also have the casters'/observers' cameras: **Cameras: all** shows them in white. The shape is the default view's footprint, approximately. `?cams=players|all|off`.
+- **Production at buildings:** what every building is making, rebuilt from the replay's tracker events for every player (SC2 only reports the observed player's orders): units, upgrades, morphs and construction, timed with SC2's own build and research times. **Style:** hologram (fills up as it builds) / icon / stack. **Production:** all / major (no workers, overlords, supply, gas, creep) / selected (hovered, tapped, selected or pinned) / off. `?prodstyle=` and `?prod=`.
+- **Stats:** supply, workers, army value and income per player in the panel; army value over the game behind the timeline. The MR panel has both, and the cameras / production / style buttons.
+- **Look:** painted miniatures by default. Variants (panel buttons, or `?look=painted|classic&team=panels|trim|full&bases=round&chunky=1&outline=1`; `anim=0` stops the procedural animation). See `prototypes.html` for previews of every variant. `?at=10:26` starts a recording at a time.
 - **Unit details:** hover a unit (desktop) for health, shields, energy, current orders and production. In MR, point at a unit for a floating card; in replays the trigger pins it.
 - **Hands and controllers (MR):** drawn minimally: a dot per finger joint with thin bones (thumb and index tips turn cyan when pinching), or a thin ring and a pointer dot per controller (it brightens with the trigger).
 - **Resizing the PC screen:** grab it with both hands and spread or pinch them; twist to turn it. With one hand, the thumbstick still works.
@@ -42,6 +45,8 @@ Output goes to `logs/` (one file per run) and `supervisor.log`. You can also run
 A recording is a replay saved as everything the viewer receives, so it plays in any browser, a phone included.
 - **Make one on the PC:** set `control.json` to `{"args": ["--record"]}` (newest replay) or `{"args": ["--record", "--record-replays", "C:\\path\\a.SC2Replay", "C:\\path\\b.SC2Replay"]}`. SC2 plays them through at full speed and writes `web/recordings/<name>.sc2rec` plus `web/recordings/index.json`, then idles. A 13-minute game takes a few minutes and is a few MB. `--record-step 4` (the default) keeps a frame every 4 game loops (5.6 per game second). Unit details for the info card are saved every 80 loops.
 - **Format:** version 2 stores only the units that changed since the previous frame, with a full keyframe every 224 frames. A 38-minute game is about 9 MB. `python recording.py convert web/recordings/*.sc2rec` upgrades older version-1 files.
+- **Inbox:** set `control.json` to `{"args": ["--inbox"]}` and drop replays in `replays\\inbox\\`. It records what it can, moves those to `inbox\\done\\`, and lists the rest with what to do (usually "open it in StarCraft II once") in `inbox\\STATUS.txt` and on `recordings.html`. It keeps watching the folder.
+- **Timeline:** recordings carry the replay's timeline (cameras, production, stats). `python recording.py augment rec.sc2rec game.SC2Replay` adds it to an older recording.
 - **Online:** https://jonomf.github.io/sc2-ar-viewer/ (GitHub Pages; the `Pages` workflow builds `dist/` on every push).
 - **Play one:** `http://localhost:8080/?rec` (or `?rec=<file>`) plays recordings with no SC2. Pause, speed, seeking, markers, the replay picker and unit info all work.
 - **Static copy for a phone:** `python build_static.py` writes `dist/`, which plays recordings with no bridge. Host it anywhere static: it loads three.js from jsdelivr, and recordings are stored as base64 `.txt` because some hosts only serve known file types. A private claude.ai artifact of it is how Jono views it on his phone.
@@ -97,7 +102,10 @@ Diagnostics: `--diag-maps` shows the maps SC2 sees and tries several ways of loa
 
 ## Files
 - `bridge.py`: SC2 API ↔ WebSocket. Handles replay, live and demo modes, plus static file serving on :8080 (http) and :8443 (https).
-- `replay_events.py`: reads a replay's event log (no SC2 needed) for the timeline markers. Try `python replay_events.py game.SC2Replay`.
+- `replay_events.py`: reads a replay's event logs (no SC2 needed): timeline markers, and `timeline()` (every player's camera, production, upgrades, stats). Try `python replay_events.py game.SC2Replay` or `python replay_events.py timeline game.SC2Replay`.
+- `web/timeline.js`: draws the timeline: camera outlines, production holograms / icons / rings, stats.
+- `web/prototypes.html`, `web/recordings.html`: the prototypes menu and the recordings list.
+- `web/data/sc2data.json`: SC2's build and research times (`bridge.py --dump-data`).
 - `supervisor.py`: keeps the bridge running and restarts it when code or `control.json` changes.
 - `web/main.js`: the scene, terrain mesh, instanced units, HUD and network code.
 - `web/effects.js`: tracers, hit sparks and death bursts.

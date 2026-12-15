@@ -19,6 +19,7 @@ import glob
 import json
 import math
 import os
+import re
 import random
 import socket
 import subprocess
@@ -1014,14 +1015,37 @@ async def run_diag_builds(hub, args):
         await asyncio.sleep(3600)
 
 
+INBOX = os.path.join(HERE, "replays", "inbox")
+
+
+def inbox_status(entries):
+    """What the inbox couldn't record yet: replays/inbox/STATUS.txt (for you) and web/recordings/inbox.json (for the page)."""
+    with open(os.path.join(WEB, "recordings", "inbox.json"), "w") as f:
+        json.dump({"updated": time.strftime("%Y-%m-%d %H:%M"), "waiting": entries}, f, indent=1)
+    lines = [f"Updated {time.strftime('%Y-%m-%d %H:%M')}. Drop .SC2Replay files in this folder; the bridge (--inbox) records them.", ""]
+    if not entries:
+        lines.append("Nothing waiting.")
+    for e in entries:
+        lines.append(f"- {e['file']}: {e['why']}")
+    with open(os.path.join(INBOX, "STATUS.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 async def run_record(hub, args):
-    """Play replays through SC2 as fast as it goes and save each as a recording in web/recordings/."""
+    """Play replays through SC2 as fast as it goes and save each as a recording in web/recordings/.
+    With --inbox: record everything dropped in replays/inbox/, move each to replays/inbox/done/ when saved, list
+    what can't be recorded yet (and why) in replays/inbox/STATUS.txt, and keep watching the folder."""
     import recording
+    import shutil
     sc, data_pb2, common_pb2 = load_proto()
     paths = []
-    for p in (args.record_replays or [args.replay or find_newest_replay()]):
+    if args.inbox:
+        os.makedirs(os.path.join(INBOX, "done"), exist_ok=True)
+        paths = sorted(glob.glob(os.path.join(INBOX, "*.SC2Replay")))
+    for p in ([] if args.inbox else (args.record_replays or [args.replay or find_newest_replay()])):
         p = os.path.join(HERE, p) if not os.path.isabs(p) else p
         paths += sorted(glob.glob(os.path.join(p, "*.SC2Replay"))) if os.path.isdir(p) else [p]
+    waiting = []
     out_dir = os.path.join(WEB, "recordings")
     os.makedirs(out_dir, exist_ok=True)
     game = SC2(args.sc2, args.sc2_port)
@@ -1043,9 +1067,22 @@ async def run_record(hub, args):
                 rb, _ = replay_events.build_info(path)
             except Exception as e:
                 log(f"skipping {name}: can't read it ({e})")
+                waiting.append({"file": os.path.basename(path), "why": f"can't read it ({e})"})
                 continue
+            # downloaded replays are often named by a hash: name the recording after the players instead
+            if re.fullmatch(r"[0-9a-f]{16,}", name):
+                try:
+                    pl = replay_events.timeline_players(path)
+                    better = " vs ".join(p["name"] for p in pl.values())
+                    if better:
+                        name = better
+                        fname = "".join(c if c.isalnum() or c in "-_" else "_" for c in name) + ".sc2rec"
+                except Exception:
+                    pass
             if rb not in installed or not os.path.exists(os.path.join(installed[rb], "SC2_x64.exe")):
                 log(f"skipping {name}: it's from game build {rb}, which isn't installed (open it in StarCraft II once to download that build)")
+                waiting.append({"file": os.path.basename(path), "name": name, "build": rb,
+                                "why": f"game build {rb} isn't installed: open this replay in StarCraft II once (it downloads that build), then close SC2"})
                 continue
             hub.recorder = recording.Recorder(args.record_step)
             t0 = time.monotonic()
@@ -1054,6 +1091,7 @@ async def run_record(hub, args):
                 await play_replay(hub, game, sc, data_pb2, common_pb2, args, path, build)
             except Exception as e:
                 log(f"recording {name} failed: {e!r}")
+                waiting.append({"file": os.path.basename(path), "name": name, "why": f"recording failed: {e}"[:300]})
                 hub.recorder = None
                 await game.close()
                 build = await game.launch()
@@ -1062,6 +1100,7 @@ async def run_record(hub, args):
             meta = hub.recorder.messages.get("meta", {})
             if not hub.recorder.frames:
                 log(f"recording {name} produced no frames (see above); skipped")
+                waiting.append({"file": os.path.basename(path), "name": name, "why": "no frames recorded (see the bridge log)"})
                 hub.recorder = None
                 continue
             raw = hub.recorder.save(os.path.join(out_dir, fname), {"replay": os.path.basename(path)})
@@ -1076,8 +1115,21 @@ async def run_record(hub, args):
             with open(index_path, "w") as f:
                 json.dump(index, f, indent=1)
             hub.recorder = None
+            if args.inbox:
+                shutil.move(path, os.path.join(INBOX, "done", os.path.basename(path)))
     finally:
         await game.close()
+    if args.inbox:
+        inbox_status(waiting)
+        log(f"inbox: {len(paths) - len(waiting)} recorded, {len(waiting)} waiting (see replays/inbox/STATUS.txt). Watching for new replays…")
+        seen = {os.path.basename(p) for p in paths}
+        while True:
+            await asyncio.sleep(20)
+            now = {os.path.basename(p) for p in glob.glob(os.path.join(INBOX, "*.SC2Replay"))}
+            if now - seen:
+                log("inbox: new replays; recording them")
+                return await run_record(hub, args)
+            seen = now
     log("recording done. Waiting for a code or control.json change.")
     while True:
         await asyncio.sleep(3600)
@@ -1331,6 +1383,8 @@ async def main():
     ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
     ap.add_argument("--diag-maps", action="store_true", help="test which ways of loading a map SC2 accepts, then idle")
     ap.add_argument("--dump-data", action="store_true", help="write web/data/sc2data.json (build/research times) from SC2's game data, then idle")
+    ap.add_argument("--inbox", action="store_true",
+                    help="record every replay dropped in replays/inbox/ (see replays/inbox/STATUS.txt), and keep watching")
     ap.add_argument("--record", action="store_true", help="save the replay (or --record-replays ...) as recordings in web/recordings, then idle")
     ap.add_argument("--record-replays", nargs="*", default=None, help="replays to record (default: the newest)")
     ap.add_argument("--record-step", type=int, default=4, help="game loops between recorded frames (4 = 5.6 per game second)")
@@ -1366,7 +1420,7 @@ async def main():
             log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
         if args.dump_data:
             await run_dump_data(hub, args)
-        elif args.record:
+        elif args.record or args.inbox:
             await run_record(hub, args)
         elif args.diag_builds:
             await run_diag_builds(hub, args)

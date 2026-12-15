@@ -218,6 +218,13 @@ def _players(archive, proto):
     return players, user_player
 
 
+def timeline_players(path):
+    """{pid: {name, race}} from a replay's details."""
+    archive = mpyq.MPQArchive(path)
+    header = _protocol(10 ** 9).decode_replay_header(archive.header["user_data_header"]["content"])
+    return _players(archive, _protocol(header["m_version"]["m_baseBuild"]))[0]
+
+
 def timeline(path, data=None):
     """Read a replay (no SC2) and return what the viewer layers on top of the unit stream:
       players  {pid: {name, race}}
