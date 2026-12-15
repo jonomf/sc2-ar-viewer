@@ -45,7 +45,7 @@ class Recorder:
             self.frames.append(self.encode_frame(msg))
             if msg.get("detail"):
                 self.details[msg["loop"]] = msg["detail"]
-        elif t in ("meta", "map", "types", "markers"):
+        elif t in ("meta", "map", "types", "markers", "timeline"):
             self.messages[t] = msg
 
     @staticmethod
@@ -138,9 +138,108 @@ def convert(path):
     return True
 
 
+def read(path):
+    """(raw body bytes, header, offset where the frame count starts) of a version-2 recording."""
+    b = gzip.open(path).read()
+    assert b[:4] == MAGIC and b[4] == 2, "not a version-2 recording"
+    hl = struct.unpack_from("<I", b, 5)[0]
+    return b, json.loads(b[9:9 + hl]), 9 + hl
+
+
+def states(b, o, want):
+    """Walk the frames from offset o; for each loop in `want` (sorted), yield (loop, {id: (type, owner, x, y)})
+    for the first frame at or after it."""
+    n = struct.unpack_from("<I", b, o)[0]
+    o += 4
+    st = {}
+    wi = 0
+    for _ in range(n):
+        loop = struct.unpack_from("<I", b, o)[0]
+        nd = struct.unpack_from("<H", b, o + 16)[0]
+        o += 18 + 4 * nd
+        key = b[o]
+        c = struct.unpack_from("<H", b, o + 1)[0]
+        o += 3
+        if key:
+            st = {}
+        for k in range(c):
+            uid, typ, own, _fl, x, y = struct.unpack_from("<IHBBHH", b, o + 22 * k)
+            st[uid] = (typ, own, x / 64, y / 64)
+        o += 22 * c
+        if not key:
+            nr = struct.unpack_from("<H", b, o)[0]
+            for uid in struct.unpack_from(f"<{nr}I", b, o + 2):
+                st.pop(uid, None)
+            o += 2 + 4 * nr
+        while wi < len(want) and want[wi] <= loop:
+            yield want[wi], st
+            wi += 1
+
+
+def resolve_timeline(tl, b, o, types):
+    """Swap the replay tags in a timeline (replay_events.timeline) for this recording's unit ids, by finding the
+    unit of the right owner (and, preferably, type) nearest where the replay says it is."""
+    names = {int(k): v[0] for k, v in types.items()}
+    def query(r):
+        start, end = r[4], r[5]
+        if r[3] == "build":
+            return start + 16
+        return max(start, end - 8)
+    rows = sorted(range(len(tl["prod"])), key=lambda i: query(tl["prod"][i]))
+    want = [query(tl["prod"][i]) for i in rows]
+    out = [None] * len(rows)
+    found = 0
+    by_loop = {}
+    for i, q in zip(rows, want):
+        by_loop.setdefault(q, []).append(i)
+    for q, st in states(b, o, sorted(by_loop)):
+        for i in by_loop[q]:
+            r = tl["prod"][i]
+            best, score = 0, 3.0
+            if r[1] and r[6]:
+                for uid, (typ, own, x, y) in st.items():
+                    if own != r[0]:
+                        continue
+                    d = abs(x - r[6]) + abs(y - r[7])
+                    if d > 3:
+                        continue
+                    sc = d + (0 if names.get(typ) == r[8] else 1.5)
+                    if sc < score:
+                        best, score = uid, sc
+            found += best > 0
+            out[i] = [r[0], best, r[2], r[3], r[4], r[5]]
+    for i, r in enumerate(out):
+        if r is None:
+            p = tl["prod"][i]
+            out[i] = [p[0], 0, p[2], p[3], p[4], p[5]]
+    return {"type": "timeline", **{k: v for k, v in tl.items() if k != "prod"}, "prod": out}, found
+
+
+def augment(path, replay, data=None):
+    """Add a timeline (cameras, production, upgrades, stats) read from the replay to an existing recording."""
+    import replay_events
+    b, header, o = read(path)
+    tl = replay_events.timeline(replay, data)
+    msg, found = resolve_timeline(tl, b, o, header["types"]["types"])
+    header["timeline"] = msg
+    hj = json.dumps(header, separators=(",", ":")).encode()
+    body = b[:5] + struct.pack("<I", len(hj)) + hj + b[o:]
+    with gzip.open(path, "wb", compresslevel=9) as f:
+        f.write(body)
+    return found, len(tl["prod"])
+
+
 if __name__ == "__main__":
     import os
     import sys
+    if sys.argv[1:2] == ["augment"]:
+        # python recording.py augment rec.sc2rec replay.SC2Replay [rec2 replay2 ...]
+        a = sys.argv[2:]
+        dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "data", "sc2data.json")
+        data = json.load(open(dp)) if os.path.exists(dp) else None
+        for rec, rp in zip(a[::2], a[1::2]):
+            found, total = augment(rec, rp, data)
+            print(f"{rec}: timeline added; {found}/{total} production items placed on units")
     if sys.argv[1:2] == ["convert"]:
         for p in sys.argv[2:]:
             before = os.path.getsize(p)

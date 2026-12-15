@@ -6,6 +6,7 @@ import { setupScreen } from "./screen.js";
 import { buildModel, mergeModel, makeBoardMaterial, modelScale, watchModels } from "./modelkit.js";
 import { setupEffects } from "./effects.js";
 import { createPlayer } from "./recording.js";
+import { setupTimeline } from "./timeline.js";
 
 if (new URLSearchParams(location.search).has("emulate")) { // desktop WebXR emulation (Meta IWER, Quest 3 profile)
   const { XRDevice, metaQuest3 } = await import("./vendor/iwer.module.js");
@@ -438,6 +439,7 @@ function render() {
       B.setMatrixAt(B.count, tmp.matrix); B.setColorAt(B.count, color); B.count++;
     }
   }
+  tline.update(dispLoop, now);
   for (const k in layers) {
     const L = layers[k];
     L.visible = L.count > 0;
@@ -476,7 +478,7 @@ let showCam = params.get("cam") !== "0";
 const camAt = [NaN, NaN];
 function updateCamOutline(pair) {
   const a = pair?.a.cam, b = pair?.b.cam;
-  camOutline.visible = showCam && !!b && !!map;
+  camOutline.visible = showCam && !!b && !!map && !tline.hasCams;
   if (!camOutline.visible) return;
   const t = pair.t, cx = a ? a[0] + (b[0] - a[0]) * t : b[0], cy = a ? a[1] + (b[1] - a[1]) * t : b[1];
   if (Math.abs(cx - camAt[0]) < 0.01 && Math.abs(cy - camAt[1]) < 0.01) return;
@@ -497,6 +499,49 @@ function updateCamOutline(pair) {
   pos.needsUpdate = true;
 }
 
+// ---------------------------------------------------------------- timeline: every player's camera, production, stats
+const tline = setupTimeline({
+  world, toY, groundAt, units, colors: PLAYER_COLORS, prettyName: (n) => prettyName(n),
+  modelByName: (n) => { const m = modelTypes[n]; return m ? modelLayers.get(typeof m === "string" ? m : m.model) : null; },
+  isFocus: (id) => selected.has(id) || xr.card?.id === id || cmd.tipId === id,
+});
+const byId = (id) => document.getElementById(id);
+const kfmt = (v) => (v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(v));
+function statLine(st) {
+  return st ? `${st.food}/${st.cap} supply · ${st.workers} workers · army ${kfmt(st.army)} · ${kfmt(st.minRate)}/${kfmt(st.gasRate)} income` : "";
+}
+// army value over the game under the timeline slider, one line per player
+function drawArmyGraph() {
+  const c = byId("army");
+  if (!c) return;
+  const dur = meta?.duration || 0;
+  const { series, max } = tline.armySeries();
+  c.hidden = !dur || !Object.keys(series).length;
+  if (c.hidden) return;
+  const w = (c.width = c.clientWidth * devicePixelRatio || 300), h = (c.height = 34 * devicePixelRatio);
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, w, h);
+  for (const [pid, s] of Object.entries(series)) {
+    const col = "#" + (PLAYER_COLORS[pid] ?? 0xcccccc).toString(16).padStart(6, "0");
+    g.beginPath();
+    s.forEach(([l, v], i) => { const x = (l / dur) * w, y = h - 2 - (v / max) * (h - 4); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.strokeStyle = col; g.lineWidth = 1.5 * devicePixelRatio; g.stroke();
+    g.lineTo((s[s.length - 1]?.[0] / dur) * w, h); g.lineTo((s[0]?.[0] / dur) * w, h); g.closePath();
+    g.globalAlpha = 0.12; g.fillStyle = col; g.fill(); g.globalAlpha = 1;
+  }
+}
+addEventListener("resize", () => drawArmyGraph());
+function updateTlButtons() {
+  const st = tline.state;
+  byId("tlcams").textContent = `Cameras: ${st.camsMode}`;
+  byId("tlprod").textContent = `Production: ${st.prodMode === "focus" ? "selected" : st.prodMode}`;
+  byId("tlstyle").textContent = `Style: ${st.prodStyle === "holo" ? "hologram" : st.prodStyle}`;
+  byId("tlctl").hidden = !tline.loaded;
+}
+byId("tlcams").onclick = () => { tline.cycleCams(); updateTlButtons(); };
+byId("tlprod").onclick = () => { tline.cycleProd(); updateTlButtons(); };
+byId("tlstyle").onclick = () => { tline.cycleStyle(); updateTlButtons(); };
+
 // ---------------------------------------------------------------- unit details (info card)
 const details = new Map(); // id -> { hp:[cur,max], shield, energy, orders:[{name,progress}], build, workers, cargo, resources, at }
 let inspectAt = 0;
@@ -516,7 +561,8 @@ function unitInfo(id) {
   const t = types[type] || ["Unknown", 0];
   const p = meta?.players?.find((q) => q.id === owner);
   const d = details.get(id);
-  return { id, name: prettyName(t[0]), structure: !!t[1], owner, ownerName: p ? p.name : owner === 16 ? "Neutral" : "",
+  const producing = tline.loaded ? tline.producingAt(id, dispLoop) : [];
+  return { id, name: prettyName(t[0]), structure: !!t[1], owner, ownerName: p ? p.name : owner === 16 ? "Neutral" : "", producing,
            color: "#" + (PLAYER_COLORS[owner] ?? 0x9aa3b2).toString(16).padStart(6, "0"), hp, flags,
            detail: d && performance.now() - d.at < 4000 ? d : null };
 }
@@ -610,10 +656,13 @@ function updateHud() {
     const c = (counts[o] ??= { units: 0, structs: 0 });
     (types[row[1]]?.[1] ? c.structs++ : c.units++);
   }
+  const stats = tline.loaded ? tline.statsAt(lastLoop) : {};
   $("players").innerHTML = meta.players.map((p) => {
     const c = counts[p.id] || { units: 0, structs: 0 };
     const sw = "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0");
-    return `<div class="row"><span class="sw" style="background:${sw}"></span><span class="pname">${esc(p.name)} <span class="cnt">${esc(p.race || "")}</span></span><span class="cnt">${c.units}u · ${c.structs}b</span></div>`;
+    const st = stats[p.id];
+    return `<div class="row"><span class="sw" style="background:${sw}"></span><span class="pname">${esc(p.name)} <span class="cnt">${esc(p.race || "")}</span></span><span class="cnt">${c.units}u · ${c.structs}b</span></div>` +
+      (st ? `<div class="stat">${esc(statLine(st))}</div>` : "");
   }).join("");
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -654,6 +703,7 @@ function onMessage(msg) {
     if (msg.type === "rtc" || msg.type === "hello") { if (typeof screen !== "undefined") screen.onMessage(msg); return; }
     switch (msg.type) {
       case "meta":
+        if (msg.replay !== meta?.replay || msg.source !== meta?.source) { tline.clear(); drawArmyGraph(); updateTlButtons(); }
         meta = msg; $("mapname").textContent = msg.map; updateHud();
         cmd.applyMouseMode();
         $("help").textContent = msg.you
@@ -681,6 +731,7 @@ function onMessage(msg) {
       case "map": buildTerrain(msg); break;
       case "reset": units.clear(); current = []; snaps.length = 0; pending.length = 0; fx.clear(); details.clear(); break;
       case "markers": markers = msg.markers || []; drawMarks(); break;
+      case "timeline": tline.set(msg); drawArmyGraph(); updateTlButtons(); updateHud(); break;
       case "state":
         paused = msg.paused; speed = msg.speed;
         $("pause").textContent = msg.paused ? "Play" : "Pause";
@@ -764,8 +815,15 @@ const xr = setupXR({
   togglePause: () => send({ cmd: "pause" }),
   inspect, unitInfo,
   unitPos: (id) => { const u = units.get(id); return u?.pos ? Object.assign([...u.pos], { top: u.top }) : null; },
-  toggleCam: () => { showCam = !showCam; camAt[0] = NaN; return showCam; },
-  get camShown() { return showCam; },
+  toggleCam: () => { if (tline.hasCams) { const m = tline.cycleCams(); updateTlButtons(); return m !== "off"; } showCam = !showCam; camAt[0] = NaN; return showCam; },
+  get camShown() { return tline.hasCams ? tline.state.camsMode !== "off" : showCam; },
+  timeline: {
+    get loaded() { return tline.loaded; }, get state() { return tline.state; },
+    cycleProd: () => { const v = tline.cycleProd(); updateTlButtons(); return v; },
+    cycleStyle: () => { const v = tline.cycleStyle(); updateTlButtons(); return v; },
+    cycleCams: () => { const v = tline.cycleCams(); updateTlButtons(); return v; },
+    armySeries: () => tline.armySeries(),
+  },
   onXR: (on) => {
     screen.onXR(on);
     // in XR, three.js passes camera.near/far to the headset as depthNear/depthFar (metres): 5 mm lets you lean right in
@@ -792,6 +850,7 @@ function hudInfo() {
     replays: replayList, currentReplay: meta?.replay || null, markers, perf: PERF ? perfStats : null,
     playerName: (id) => meta?.players?.find((p) => p.id === id)?.name || "P" + id,
     players: (meta?.players || []).map((p) => ({ ...p, ...(counts[p.id] || { units: 0, structs: 0 }),
+      stats: tline.loaded ? tline.statsAt(lastLoop)[p.id] || null : null, statLine: tline.loaded ? statLine(tline.statsAt(lastLoop)[p.id]) : "",
       color: "#" + (PLAYER_COLORS[p.id] ?? 0xcccccc).toString(16).padStart(6, "0") })),
   };
 }
@@ -827,4 +886,4 @@ function trackPerf() {
   const el = $("perf");
   if (el) { el.hidden = false; el.textContent = `${perfStats.fps} fps · worst ${perfStats.ms} ms · ${perfStats.calls} draws · ${(perfStats.tris / 1000).toFixed(0)}k tris`; }
 }
-window.__sc2 = { fx, fxStats, snaps, get dispLoop() { return dispLoop; }, get markers() { return markers; }, perfStats, renderer, scene, units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging
+window.__sc2 = { tline, fx, fxStats, snaps, get dispLoop() { return dispLoop; }, get markers() { return markers; }, perfStats, renderer, scene, units, layers, board, xr, cmd, screen, groundWorldY, selected, camera, world, controls, modelLayers, get types() { return types; }, get current() { return current; }, get map() { return map; }, hudInfo }; // for debugging

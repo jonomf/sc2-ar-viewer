@@ -225,6 +225,6 @@ export function setupCommands(ctx) {
   });
   addEventListener("keyup", (e) => { if (e.code === "Space") { spaceDown = false; applyMouseMode(); } });
 
-  return { update, applyMouseMode, pickRay, can, toSc2, commandAt, boxSelect, clickSelect, selectArmy, simple, mine, isStructure,
+  return { get tipId() { return tipId; }, update, applyMouseMode, pickRay, can, toSc2, commandAt, boxSelect, clickSelect, selectArmy, simple, mine, isStructure,
            get pendingKind() { return pendingKind; } };
 }

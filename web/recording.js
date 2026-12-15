@@ -129,6 +129,7 @@ export function createPlayer({ deliver, list, base, onStatus }) {
     deliver({ ...(h.meta || {}), type: "meta", source: "replay", realtime: false, you: null, replay: name,
               duration: h.meta?.duration || rec.frames[rec.frames.length - 1]?.loop || 0 });
     deliver({ type: "markers", markers: h.markers?.markers || [] });
+    if (h.timeline) deliver({ ...h.timeline, type: "timeline" });
     idx = 0; loop = rec.frames[0]?.loop || 0; paused = false;
     state();
     onStatus?.(`recording · ${name}`);

@@ -26,6 +26,11 @@ export function describe(info) {
     lines.push(first.progress > 0 ? `${first.name} ${pct(first.progress)}` : first.name);
     if (rest.length) lines.push(`then ${rest.map((o) => o.name).join(", ")}`);
   }
+  // what a building is making, from the replay's timeline (every player, not just the observed one)
+  if (!d?.orders?.length && info.producing?.length) {
+    for (const o of info.producing.slice(0, 3)) lines.push(`${o.name} ${pct(o.progress)}`);
+    if (info.producing.length > 3) lines.push(`+${info.producing.length - 3} more`);
+  }
   if (d?.workers) lines.push(`Workers ${d.workers[0]}/${d.workers[1]}`);
   if (d?.cargo && d.cargo[1]) lines.push(`Cargo ${d.cargo[0]}/${d.cargo[1]}`);
   if (d?.resources) lines.push(`${d.resources} left`);

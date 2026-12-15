@@ -66,7 +66,7 @@ class Hub:
         log(f"viewer connected ({len(self.clients)} total)")
         try:
             await ws.send(json.dumps({"type": "hello", "id": cid}))
-            for key in ("replays", "meta", "markers", "map", "types"):
+            for key in ("replays", "meta", "markers", "timeline", "map", "types"):
                 if key in self.cached:
                     await ws.send(self.cached[key])
             if self.last_frame:
@@ -493,6 +493,8 @@ async def stream_loop(hub, game, sc, args, realtime=False):
     """Step (unless realtime), observe, broadcast; apply viewer commands. Returns the end reason."""
     tags = hub.tags = TagMap()
     hub.commands.clear()
+    if getattr(hub, "timeline_raw", None):
+        await hub.broadcast(timeline_message(hub.timeline_raw, tags), cache=True)
     ended = sc.Status.Value("ended")
     next_t = time.monotonic()
     action_errors = 0
@@ -616,6 +618,7 @@ async def play_replay(hub, game, sc, data_pb2, common_pb2, args, replay, build):
                              "duration": info.game_duration_loops, "source": "replay",
                              "replay": os.path.basename(replay)}, cache=True)
         await hub.broadcast({"type": "markers", "markers": await replay_markers(replay)}, cache=True)
+        hub.timeline_raw = await replay_timeline(replay)
 
         seek_to = None
         while True:  # one iteration per playthrough (restart / loop at end / seek backwards)
@@ -685,6 +688,29 @@ async def replay_markers(path):
     except Exception as e:  # missing s2protocol, unknown build, odd replay: just no markers
         log(f"timeline markers unavailable: {e}")
         return []
+
+
+async def replay_timeline(path):
+    """Every player's camera, production, upgrades and stats, read from the replay file (replay_events.timeline)."""
+    try:
+        import replay_events
+        data = None
+        dp = os.path.join(WEB, "data", "sc2data.json")
+        if os.path.exists(dp):
+            with open(dp) as f:
+                data = json.load(f)
+        tl = await asyncio.to_thread(replay_events.timeline, path, data)
+        log(f"timeline: cameras for {', '.join(tl['cams'])}; {len(tl['prod'])} production items, {len(tl['ups'])} upgrades")
+        return tl
+    except Exception as e:
+        log(f"timeline unavailable: {e}")
+        return None
+
+
+def timeline_message(tl, tags):
+    """The timeline with replay unit tags swapped for the viewer's unit ids."""
+    prod = [[r[0], tags(r[1]) if r[1] else 0, r[2], r[3], r[4], r[5]] for r in tl["prod"]]
+    return {"type": "timeline", **{k: v for k, v in tl.items() if k != "prod"}, "prod": prod}
 
 
 def find_cached_map(name):
@@ -1057,6 +1083,44 @@ async def run_record(hub, args):
         await asyncio.sleep(3600)
 
 
+async def run_dump_data(hub, args):
+    """Write web/data/sc2data.json: build times, costs and supply of units, research times of upgrades,
+    from SC2's own game data (used to rebuild production from replays). Then idle."""
+    sc, data_pb2, common_pb2 = load_proto()
+    game = SC2(args.sc2, args.sc2_port)
+    game.sc = sc
+    rp = find_newest_replay()
+    await game.launch()
+    # game data needs a game or replay running: start the newest replay and ask
+    info = (await game.req(replay_info=sc.RequestReplayInfo(replay_path=rp))).replay_info
+    await game.launch(info.base_build, info.data_version)
+    resp = await game.req(start_replay=sc.RequestStartReplay(replay_path=rp, observed_player_id=1,
+                          options=sc.InterfaceOptions(raw=True), disable_fog=True, realtime=False))
+    if resp.start_replay.error and resp.status != sc.Status.Value("in_replay"):
+        sys.exit(f"dump-data: couldn't start a replay: {resp.start_replay.error}")
+    dat = (await game.req(data=sc.RequestData(unit_type_id=True, upgrade_id=True, ability_id=True))).data
+    races = {1: "Terran", 2: "Zerg", 3: "Protoss"}
+    out = {"build": info.base_build, "units": {}, "upgrades": {}, "abilities": {}}
+    for u in dat.units:
+        if u.name and u.available:
+            out["units"][u.name] = {"id": u.unit_id, "build": round(u.build_time, 1), "m": u.mineral_cost, "g": u.vespene_cost,
+                                    "food": u.food_required, "race": races.get(u.race, ""), "structure": 1 in list(u.attributes) if False else None}
+    for g in dat.upgrades:
+        if g.name:
+            out["upgrades"][g.name] = {"id": g.upgrade_id, "research": round(g.research_time, 1), "m": g.mineral_cost, "g": g.vespene_cost,
+                                       "ability": g.ability_id}
+    for a in dat.abilities:
+        if a.available and a.link_name:
+            out["abilities"][a.ability_id] = {"link": a.link_name, "index": a.link_index, "button": a.button_name, "name": a.friendly_name}
+    os.makedirs(os.path.join(WEB, "data"), exist_ok=True)
+    with open(os.path.join(WEB, "data", "sc2data.json"), "w") as f:
+        json.dump(out, f, indent=0, sort_keys=True)
+    log(f"wrote web/data/sc2data.json: {len(out['units'])} units, {len(out['upgrades'])} upgrades, {len(out['abilities'])} abilities")
+    await game.close()
+    while True:
+        await asyncio.sleep(3600)
+
+
 # --------------------------------------------------------------------------
 # Demo mode: synthetic map + units, no SC2 required
 # --------------------------------------------------------------------------
@@ -1266,6 +1330,7 @@ async def main():
     ap.add_argument("--demo-replay", action="store_true", help="with --demo: pretend to be a replay (timeline + replay list)")
     ap.add_argument("--live", action="store_true", help="play a live game vs the built-in AI instead of a replay")
     ap.add_argument("--diag-maps", action="store_true", help="test which ways of loading a map SC2 accepts, then idle")
+    ap.add_argument("--dump-data", action="store_true", help="write web/data/sc2data.json (build/research times) from SC2's game data, then idle")
     ap.add_argument("--record", action="store_true", help="save the replay (or --record-replays ...) as recordings in web/recordings, then idle")
     ap.add_argument("--record-replays", nargs="*", default=None, help="replays to record (default: the newest)")
     ap.add_argument("--record-step", type=int, default=4, help="game loops between recorded frames (4 = 5.6 per game second)")
@@ -1299,7 +1364,9 @@ async def main():
             await stack.enter_async_context(
                 ws_serve(hub.handler, "0.0.0.0", args.https_port, max_size=None, process_request=serve_static, ssl=tls))
             log(f"Quest:   https://{ip}:{args.https_port}   (self-signed: tap Advanced > Proceed once)")
-        if args.record:
+        if args.dump_data:
+            await run_dump_data(hub, args)
+        elif args.record:
             await run_record(hub, args)
         elif args.diag_builds:
             await run_diag_builds(hub, args)

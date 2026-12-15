@@ -56,6 +56,8 @@
     body.hudmin #players, body.hudmin #eco, body.hudmin #sel, body.hudmin #xrrow, body.hudmin #replays,
     body.hudmin #sharelink, body.hudmin:not(.loading) #status { display: none; }
   }
+  #army { display: block; width: calc(100% - 16px); height: 34px; margin: 2px 8px -6px; }
+  #players .stat { font-size: 11px; color: #8b95a7; margin: -2px 0 4px 22px; }
   #timeline { width: 100%; margin: 2px 0 0; accent-color: #4a6db0; }
   #marks { position: relative; height: 18px; margin: 6px 8px 0; }
   #marks .mk { position: absolute; top: 50%; width: var(--s); height: var(--s); padding: 0; transform: translate(-50%, -50%) rotate(45deg);
@@ -93,6 +95,7 @@
   <div id="players"></div>
   <div id="clock">0:00</div>
   <div id="marks" hidden></div>
+  <canvas id="army" hidden title="Army value over the game"></canvas>
   <input id="timeline" type="range" min="0" max="1" value="0" step="1">
   <div id="eco" class="cnt"></div>
   <div id="sel" class="cnt"></div>
@@ -106,6 +109,7 @@
     <button data-speed="8">8×</button>
     <button id="restart">Restart</button>
   </div>
+  <div id="tlctl" class="controls2" hidden><button id="tlcams" title="Player cameras: players / all (with observers) / off">Cameras</button><button id="tlprod" title="Production at buildings: all / major / selected / off">Production</button><button id="tlstyle" title="How production shows: hologram / icon / stack">Style</button></div>
   <div id="xrctl"><button id="xrexit">Exit AR</button><button id="xrplace">Place board again</button><button id="xrtilt">Tilt: off</button></div>
   <div id="xrrow" class="controls2"><button id="xr" disabled>Checking MR…</button><span id="xrnote"></span></div>
   <select id="replays" title="Pick a replay"></select>
