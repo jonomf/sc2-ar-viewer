@@ -778,7 +778,8 @@ async function startRecording() {
     player = createPlayer({ deliver: onMessage, list, base: "recordings/",
                             onStatus: (t, loading) => { $("status").textContent = t; $("status").className = "ok"; document.body.classList.toggle("loading", !!loading); } });
     await player.open(list.find((e) => e.file === REC)?.file || list[0].file);   // index.json is newest first
-    if (params.get("at")) player.send({ cmd: "seek", loop: Math.round(+params.get("at") * (params.get("at").includes(":") ? 0 : 1)) || toLoop(params.get("at")) });
+    const at = params.get("at");
+    if (at) player.send({ cmd: "seek", loop: at.includes(":") ? toLoop(at) : Math.round(+at) });
   } catch (e) {
     $("status").textContent = "recording: " + e.message; $("status").className = "bad";
   }

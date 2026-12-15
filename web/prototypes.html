@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC2 miniature · prototypes</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #0b0d12; color: #d8dde6; }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 34px 0 6px; color: #eef2f8; }
+  p.lead, p.note { color: #9aa3b2; margin: 4px 0 14px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  a.card { display: block; background: #141922; border: 1px solid #222936; border-radius: 12px; overflow: hidden; color: inherit; text-decoration: none; }
+  a.card:hover { border-color: #4a6db0; }
+  a.card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #0f1218; }
+  a.card div { padding: 10px 12px 12px; }
+  a.card b { display: block; color: #eef2f8; margin-bottom: 2px; }
+  a.card span { color: #9aa3b2; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: #2f4a7a; color: #dfe9ff; margin-left: 6px; vertical-align: 1px; }
+  code { background: #1b2130; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  ul { color: #9aa3b2; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Prototypes</h1>
+<p class="lead">Every variant from the overnight run, each opening the offline viewer (ByuN vs Krystianer, 10:26 or 5:12) with
+that variant switched on. The same switches are in the viewer's panel, and in the MR panel for production and cameras; your
+choice is remembered. Defaults are marked.</p>
+
+<h2>Production at buildings</h2>
+<p class="note">Rebuilt from the replay's tracker events for <i>every</i> player (SC2 only reports the observed player's
+orders): units, upgrades, morphs (Orbital, Lair, Warp Gate…) and construction. Timing uses SC2's own build and research
+times. In the panel: <b>Production: all / major / selected / off</b>. <i>Major</i> hides workers, overlords, supply, gas and
+creep; <i>selected</i> shows only the building you hover, tap, select or pin in MR.</p>
+<div class="grid" id="prod"></div>
+
+<h2>Cameras and stats</h2>
+<div class="grid" id="cams"></div>
+
+<h2>Painted miniatures</h2>
+<p class="note">The look is a shader and a palette over the same model specs, so every race gets it. Variants can be
+combined, e.g. <code>?look=painted&amp;outline=1&amp;bases=round&amp;chunky=1&amp;team=trim</code>.</p>
+<div class="grid" id="looks"></div>
+
+<h2>Notes</h2>
+<ul>
+  <li>Production holograms fill from the bottom as they progress; the ring goes clockwise from 12 o'clock.</li>
+  <li>Animation (<code>anim=0</code> turns it off): units bob and lean while moving, air units hover, and buildings that
+    are making something glow softly.</li>
+  <li>Ink outlines draw each model twice. Check <code>?perf</code> in the headset before making them the default.</li>
+</ul>
+</main>
+<script>
+const REC = "?rec=ByuN_vs_Krystianer.sc2rec";
+const cards = {
+  prod: [
+    ["prod_holo", "Hologram", "default", "&prodstyle=holo&at=10:26", "A see-through copy of what's being made, filling up as it builds, with a progress ring. Up to two side by side (reactors), then \"+n\"."],
+    ["prod_icon", "Icon + ring", "", "&prodstyle=icon&at=10:26", "A floating label with a ring. Easiest to read from a distance and on a phone."],
+    ["prod_stack", "Queue stack", "", "&prodstyle=stack&at=10:26", "Everything in progress at that building, stacked small. Shows reactor pairs and research at a glance."],
+    ["prod_holo", "Major only", "", "&prodstyle=holo&prod=major&at=10:26", "Hologram, without workers, overlords, supply depots, pylons, gas or creep tumours."],
+    ["prod_holo", "Selected only", "", "&prodstyle=holo&prod=focus&at=10:26", "Nothing until you hover or tap a building (or pin it in MR)."],
+  ],
+  cams: [
+    ["cams", "Every player's camera", "default", "&cams=players&at=10:26", "Each player's in-game camera in their colour, read from the replay's game events. For pro games, cameras: all adds the casters/observers in white."],
+    ["cams", "Stats + army graph", "", "&at=10:26", "Supply, workers, army value and income per player in the panel; army value over the game behind the timeline (MR panel too)."],
+  ],
+  looks: [
+    ["look_painted", "Painted", "default", "&look=painted&outline=0&team=panels&bases=none&chunky=0&at=5:12", "Warmer, saturated palette; soft light bands; dark wash low; drybrushed tops; a varnish rim; brush grain."],
+    ["look_classic", "Classic", "", "&look=classic&outline=0&team=panels&bases=none&chunky=0&at=5:12", "The first pass, for comparison: plain PBR plastic."],
+    ["look_ink", "Painted + ink", "", "&look=painted&outline=1&team=panels&bases=none&chunky=0&at=5:12", "Black-lined like a painted mini or a comic. Costs a draw per model."],
+    ["look_trim", "Team colour as trim", "", "&look=painted&outline=1&team=trim&bases=none&chunky=0&at=5:12", "Armour panels in the hull colour with team pinstripes."],
+    ["look_full", "Team-tinted hull", "", "&look=painted&outline=0&team=full&bases=none&chunky=0&at=5:12", "The hull takes some of the team colour too, so whole squads read at a glance."],
+    ["look_bases", "Round bases + chunky", "", "&look=painted&outline=1&team=panels&bases=round&chunky=1&at=5:12", "Units on round bases with a team-coloured rim, and heroic proportions (wider, a touch shorter)."],
+  ],
+};
+for (const [id, list] of Object.entries(cards))
+  document.getElementById(id).innerHTML = list.map(([img, title, tag, q, text]) =>
+    `<a class="card" href="./${REC}${q}"><img src="prototypes/${img}.jpg" alt="" loading="lazy"><div><b>${title}${tag ? `<span class="tag">${tag}</span>` : ""}</b><span>${text}</span></div></a>`).join("");
+</script>
+</body>
+</html>
