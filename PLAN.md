@@ -22,7 +22,7 @@ Where things stand, what's waiting on whom, and what's next. Newest decisions at
 - **Site:** https://jonomf.github.io/sc2-ar-viewer/. GitHub Pages, Source "GitHub Actions"; every push to `main` deploys.
 
 ## Waiting on Jono
-1. **Two pro replays:** open Maru vs Rogue (`78f1ea4a…`) and MaxPax vs Clem (`8275074a…`) from `replays\inbox\` once in StarCraft II. That downloads build 98310 and their maps. The bridge, if running with `--inbox`, then records both by itself.
+1. **Two pro replays:** open Maru vs Rogue (`78f1ea4a…`) and MaxPax vs Clem (`8275074a…`) from `replays\inbox\` once in StarCraft II. That downloads build 98310 and their maps. Then set `control.json` to `{"args": ["--inbox"]}` (or ask Claude) and the bridge records both. ByuN vs Krystianer went through the inbox overnight (recording takes about as long as the game at 1×… ~18 min for 20 min).
 2. **Pick from the prototypes** (`prototypes.html`): production style, and which painted-mini variants become defaults.
 3. **Live games:** open an old 5.0.14 replay (e.g. `Acropolis LE (300)`) in StarCraft II to download an older build. On 5.0.17 (98745), live mode fails because SC2 can't create games through its API.
 4. **Quest flicker:** check whether it's gone. Open `https://10.0.0.14:8443/?perf` and read fps (needs ≥ 72). If it still flickers, try `&lod=near`, `&lod=far` and `&shadows=off`.
