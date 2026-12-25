@@ -4,15 +4,19 @@
   "group": "terran-unit",
   "footprint": 1,
   "radius": 0.375,
-  "notes": "Heavy mining mech: big hazard-striped cab and one oversized drill arm.",
+  "notes": "Heavy mining mech: an SCV-like cab in hazard yellow with dark stripes, short thick legs, and one oversized drill arm.",
   "parts": [
-    {"name": "legs", "shape": "box", "size": [0.12, 0.32, 0.16], "pos": [0.14, 0.16, 0], "mat": "dark", "mirror": "x"},
-    {"name": "cab", "shape": "box", "size": [0.48, 0.42, 0.42], "pos": [0, 0.52, 0], "mat": "hazard", "bevel": 0.06},
-    {"name": "team panel", "shape": "box", "size": [0.34, 0.22, 0.02], "pos": [0, 0.52, -0.22], "mat": "team"},
-    {"name": "canopy", "shape": "box", "size": [0.32, 0.14, 0.03], "pos": [0, 0.6, 0.21], "mat": "glass"},
-    {"name": "drill arm", "shape": "box", "size": [0.1, 0.1, 0.32], "pos": [0.32, 0.5, 0.2], "mat": "dark"},
-    {"name": "drill", "shape": "cone", "radius": 0.1, "height": 0.3, "segments": 10, "pos": [0.32, 0.5, 0.48], "rot": [90, 0, 0], "mat": "metal"},
-    {"name": "beacon", "shape": "sphere", "radius": 0.05, "segments": 8, "pos": [0, 0.76, 0], "mat": "light"}
+    {"name": "feet", "shape": "box", "size": [0.17, 0.08, 0.28], "pos": [0.14, 0.04, 0.04], "mat": "metal", "bevel": 0.025, "mirror": "x"},
+    {"name": "legs", "shape": "cylinder", "radius": 0.06, "height": 0.24, "segments": 6, "pos": [0.14, 0.18, 0], "mat": "dark", "mirror": "x"},
+    {"name": "cab", "shape": "box", "size": [0.5, 0.42, 0.44], "pos": [0, 0.52, 0], "mat": "hazard", "bevel": 0.09},
+    {"name": "stripes", "shape": "box", "size": [0.51, 0.05, 0.45], "pos": [0, 0.42, 0], "mat": "dark", "bevel": 0.015},
+    {"name": "canopy", "shape": "box", "size": [0.34, 0.18, 0.05], "pos": [0, 0.6, 0.21], "mat": "glass", "bevel": 0.03},
+    {"name": "team plates", "shape": "box", "size": [0.03, 0.2, 0.26], "pos": [0.255, 0.56, -0.03], "mat": "team", "bevel": 0.01, "mirror": "x"},
+    {"name": "beacon", "shape": "box", "size": [0.1, 0.05, 0.1], "pos": [0, 0.76, 0.0], "mat": "light", "bevel": 0.02},
+    {"name": "shoulder", "shape": "sphere", "radius": 0.1, "segments": 8, "pos": [0.3, 0.56, 0.02], "mat": "metal"},
+    {"name": "drill arm", "shape": "box", "size": [0.12, 0.12, 0.34], "pos": [0.34, 0.48, 0.22], "mat": "dark", "bevel": 0.03},
+    {"name": "drill", "shape": "cone", "radius": 0.11, "height": 0.32, "segments": 10, "pos": [0.34, 0.48, 0.55], "mat": "metal", "rot": [90, 0, 0]},
+    {"name": "claw", "shape": "box", "size": [0.1, 0.05, 0.14], "pos": [-0.3, 0.46, 0.25], "mat": "metal", "bevel": 0.015}
   ],
   "detail": []
 }

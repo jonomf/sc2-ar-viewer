@@ -1,0 +1,34 @@
+{
+  "name": "siege-tank-sieged",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.875,
+  "notes": "Siege mode: tread pods split wide on four braced legs, the hull drops low, the turret grows a massive raised artillery cannon.",
+  "pivots": {
+    "turret": {
+      "at": [
+        0,
+        0.6,
+        -0.05
+      ],
+      "aim": "target"
+    }
+  },
+  "parts": [
+    {"name": "treads", "shape": "box", "size": [0.32, 0.3, 1.3], "pos": [0.62, 0.15, 0], "mat": "dark", "bevel": 0.09, "mirror": "x"},
+    {"name": "tread guards", "shape": "box", "size": [0.36, 0.05, 1.2], "pos": [0.62, 0.32, 0], "mat": "hull", "bevel": 0.02, "mirror": "x"},
+    {"name": "skirts", "shape": "box", "size": [0.03, 0.12, 0.9], "pos": [0.81, 0.25, 0], "mat": "team", "bevel": 0.01, "mirror": "x"},
+    {"name": "legs", "shape": "box", "size": [0.1, 0.06, 0.6], "pos": [0.5, 0.12, 0.7], "mat": "metal", "bevel": 0.02, "rot": [0, 30, 0], "mirror": "xz"},
+    {"name": "feet", "shape": "box", "size": [0.24, 0.05, 0.2], "pos": [0.75, 0.025, 0.95], "mat": "dark", "bevel": 0.02, "mirror": "xz"},
+    {"name": "hull", "shape": "box", "size": [0.7, 0.24, 1.3], "pos": [0, 0.34, 0], "mat": "hull", "bevel": 0.07},
+    {"name": "engine deck", "shape": "box", "size": [0.5, 0.06, 0.4], "pos": [0, 0.48, -0.42], "mat": "vent", "bevel": 0.02},
+    {"name": "turret", "shape": "box", "size": [0.7, 0.3, 0.78], "pos": [0, 0.62, -0.05], "mat": "hull", "bevel": 0.09, "pivot": "turret"},
+    {"name": "turret band", "shape": "box", "size": [0.71, 0.06, 0.79], "pos": [0, 0.55, -0.05], "mat": "team", "bevel": 0.02, "pivot": "turret"},
+    {"name": "cannon housing", "shape": "box", "size": [0.34, 0.26, 0.5], "pos": [0, 0.86, 0.25], "mat": "metal", "bevel": 0.06, "pivot": "turret", "rot": [-32, 0, 0]},
+    {"name": "cannon", "shape": "cylinder", "radius": 0.12, "height": 1.3, "segments": 12, "pos": [0, 1.2, 0.8], "mat": "metal", "rot": [58, 0, 0], "pivot": "turret"},
+    {"name": "muzzle", "shape": "cylinder", "radius": 0.16, "height": 0.22, "segments": 12, "pos": [0, 1.6, 1.44], "mat": "dark", "rot": [58, 0, 0], "pivot": "turret"},
+    {"name": "braces", "shape": "box", "size": [0.06, 0.4, 0.06], "pos": [0.2, 0.9, 0.45], "mat": "dark", "pivot": "turret", "rot": [40, 0, 0], "mirror": "x"}
+  ],
+  "detail": []
+}

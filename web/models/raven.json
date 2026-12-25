@@ -4,14 +4,17 @@
   "group": "terran-unit",
   "footprint": 2,
   "radius": 0.625,
-  "notes": "Angular sensor craft with drooping wings and a glowing sensor eye.",
+  "notes": "Sensor craft: an angular hull with drooping forward-swept wings, a big glowing sensor eye under the nose, team wing panels, a dorsal antenna.",
   "parts": [
-    {"name": "body", "shape": "wedge", "size": [0.4, 0.3, 1.0], "pos": [0, 0.4, 0], "mat": "hull"},
-    {"name": "spine", "shape": "box", "size": [0.14, 0.14, 0.6], "pos": [0, 0.52, -0.2], "mat": "dark"},
-    {"name": "wings", "shape": "box", "size": [0.55, 0.04, 0.42], "pos": [0.42, 0.32, -0.1], "rot": [0, 0, -18], "mat": "team", "mirror": "x"},
-    {"name": "wing pods", "shape": "box", "size": [0.1, 0.1, 0.36], "pos": [0.66, 0.22, -0.1], "mat": "metal", "mirror": "x"},
-    {"name": "sensor eye", "shape": "sphere", "radius": 0.07, "segments": 10, "pos": [0, 0.36, 0.38], "mat": "light"},
-    {"name": "tail", "shape": "box", "size": [0.04, 0.26, 0.2], "pos": [0, 0.6, -0.45], "mat": "hull"}
+    {"name": "hull", "shape": "box", "size": [0.32, 0.2, 0.9], "pos": [0, 0.44, 0], "mat": "dark", "bevel": 0.06},
+    {"name": "prow", "shape": "wedge", "size": [0.32, 0.14, 0.32], "pos": [0, 0.48, 0.6], "mat": "dark"},
+    {"name": "spine", "shape": "box", "size": [0.12, 0.08, 0.6], "pos": [0, 0.57, -0.05], "mat": "metal", "bevel": 0.02},
+    {"name": "wings", "shape": "box", "size": [0.55, 0.05, 0.36], "pos": [0.4, 0.38, 0.0], "mat": "hull", "bevel": 0.02, "rot": [0, -18, -14], "mirror": "x"},
+    {"name": "wing panels", "shape": "box", "size": [0.34, 0.06, 0.2], "pos": [0.44, 0.39, 0.02], "mat": "team", "bevel": 0.015, "rot": [0, -18, -14], "mirror": "x"},
+    {"name": "sensor eye", "shape": "sphere", "radius": 0.12, "segments": 10, "pos": [0, 0.32, 0.46], "mat": "glow"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.015, "height": 0.36, "segments": 4, "pos": [0, 0.78, -0.25], "mat": "metal"},
+    {"name": "engines", "shape": "cylinder", "radius": 0.07, "height": 0.24, "segments": 8, "pos": [0.1, 0.44, -0.5], "mat": "metal", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "exhausts", "shape": "cylinder", "radius": 0.05, "height": 0.03, "segments": 8, "pos": [0.1, 0.44, -0.63], "mat": "light", "rot": [90, 0, 0], "mirror": "x"}
   ],
   "detail": []
 }

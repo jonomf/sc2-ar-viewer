@@ -37,9 +37,10 @@ Not doing: follow cam / auto-director (uncomfortable in room scale, twitchy on a
 
 Done overnight (Dec 15): every player's camera, production at buildings, stats + army graph, the inbox,
 the painted look and its variants, the prototypes menu. Next:
-1. **Your picks from the prototypes** → defaults. Then the art pass continues: Terran core units and buildings
-   reworked for the miniature proportions (bigger heads/weapons, bevels), named-part animation (turret yaw toward
-   target, siege toggles), then Protoss and Zerg.
+1. **Your picks from the prototypes** → defaults. Terran is done (Dec 24): all 18 units remodelled at heroic
+   miniature scale, plus new models for siege mode, Viking assault and Liberator defender; buildings bevelled;
+   turrets (tank, cyclone, missile turret, fortress cannon) aim at their target via spec `pivots`.
+   Next: Protoss and Zerg the same way (`sheet.html?group=protoss-unit`), then Terran buildings in more detail.
 2. **Production polish:** Zerg eggs show holograms (on by "all"); warp-ins aren't shown (no building does them);
    Chrono Boost makes Protoss start times a little early. Lifted Terran buildings can swap add-ons, so a few
    items land on the neighbour.

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC2 miniature · model sheet</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #11141a; color: #cfd6e2; font: 13px system-ui, sans-serif; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; padding: 8px 12px; background: #0b0d12e8; z-index: 2; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #bar a { color: #9cc2ff; }
+  #bar select, #bar button { background: #1b2130; color: #dfe6f2; border: 1px solid #2c3548; border-radius: 6px; padding: 3px 8px; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  #labels div { position: absolute; text-align: center; color: #b9c2d2; font-size: 12px; }
+  #labels b { color: #eef2f8; font-weight: 600; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <b>Model sheet</b>
+  <select id="group"></select>
+  <select id="look"><option value="painted">painted</option><option value="classic">classic</option></select>
+  <select id="team"><option>panels</option><option>trim</option><option>full</option></select>
+  <label><input type="checkbox" id="ink"> ink</label>
+  <label><input type="checkbox" id="spin" checked> turn</label>
+  <span id="info"></span>
+  <a href="prototypes.html">Prototypes…</a> <a href="models.html">Model viewer…</a>
+</div>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<script type="module">
+// Every model of a group side by side, drawn with the board's own material (the look and its variants),
+// in a team colour, slowly turning. ?group=terran-unit&look=painted&team=trim&ink=1&models=marine,scv
+import * as THREE from "three";
+import { buildModel, mergeModel, makeBoardMaterial, watchModels, poseModel } from "./modelkit.js";
+
+const params = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setScissorTest(true);
+renderer.shadowMap.enabled = true;
+const TEAM = new THREE.Color(params.get("color") || "#e5484d");
+
+let index = null, specs = {}, cells = [];
+const state = {
+  group: params.get("group") || "terran-unit",
+  look: params.get("look") || "painted",
+  team: params.get("team") || "panels",
+  ink: params.get("ink") === "1",
+  spin: params.get("spin") !== "0",
+  only: params.get("models") ? params.get("models").split(",") : null,
+  angle: params.get("angle") != null ? +params.get("angle") : null,
+  pose: params.get("pose") || "",       // e.g. turret=40 (pivot yaw, degrees) for checking pivots
+};
+$("look").value = state.look; $("team").value = state.team; $("ink").checked = state.ink; $("spin").checked = state.spin;
+
+function outlineMaterial(h) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { uW: { value: 0.022 * Math.max(0.6, Math.min(h, 6)) } },
+    vertexShader: "uniform float uW; void main() { vec3 p = position + normal * uW; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0); }",
+    fragmentShader: "void main() { gl_FragColor = vec4(0.05, 0.05, 0.06, 1.0); }",
+  });
+}
+
+function build() {
+  for (const c of cells) c.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
+  cells = [];
+  const names = state.only || Object.entries(specs).filter(([, s]) => s.group === state.group).map(([n]) => n).sort();
+  for (const name of names) {
+    const spec = specs[name];
+    if (!spec) continue;
+    let model;
+    try { model = buildModel(spec); } catch (e) { console.error(e); continue; }
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2418, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+    sun.position.set(4, 9, 5); sun.castShadow = true;
+    sun.shadow.mapSize.set(512, 512);
+    const s = Math.max(model.footprint, model.height) * 1.2;
+    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.1, far: 40 });
+    scene.add(sun);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(Math.max(model.footprint * 0.62, model.radius * 1.15), 40).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x8a7f6c, roughness: 0.95 }));
+    ground.receiveShadow = true;
+    scene.add(ground);
+    const holder = new THREE.Group();
+    scene.add(holder);
+    // one instance per mesh (the board material reads per-instance colour and tint)
+    const parts = model.pivots?.length ? model.pivots : [{ name: "", groups: model.groups, at: [0, 0, 0] }];
+    for (const pv of parts) {
+      const geometry = mergeModel({ ...model, groups: pv.groups }, state);
+      geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4));
+      const mesh = new THREE.InstancedMesh(geometry, makeBoardMaterial(state), 1);
+      mesh.setColorAt(0, TEAM);
+      mesh.castShadow = true;
+      mesh.userData.pivot = pv;
+      holder.add(mesh);
+      if (state.ink) {
+        const o = new THREE.InstancedMesh(geometry, outlineMaterial(model.height), 1);
+        o.instanceMatrix = mesh.instanceMatrix;
+        holder.add(o);
+      }
+    }
+    const pose = {};
+    for (const kv of state.pose.split(",").filter(Boolean)) { const [k, v] = kv.split("="); pose[k] = THREE.MathUtils.degToRad(+v); }
+    poseModel(holder.children.filter((m) => m.isInstancedMesh && m.userData.pivot), pose);
+    const bb = new THREE.Box3();
+    for (const g of model.groups) { g.geometry.computeBoundingBox(); bb.union(g.geometry.boundingBox); }
+    model.bound = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, bb.max.y) * 0.62;
+    const tris = model.groups.reduce((a, g) => a + g.geometry.attributes.position.count / 3, 0);
+    cells.push({ name, scene, holder, model, spec, tris });
+  }
+  $("info").textContent = `${cells.length} models · ${cells.reduce((a, c) => a + c.model.partCount, 0)} parts`;
+  layout();
+}
+
+let cols = 1, cw = 1, ch = 1, top = 44;
+function layout() {
+  const W = innerWidth, H = innerHeight - top;
+  const n = Math.max(1, cells.length);
+  cols = +params.get("cols") || Math.max(1, Math.round(Math.sqrt(n * W / H)));
+  const rows = Math.ceil(n / cols);
+  cw = W / cols; ch = H / rows;
+  renderer.setSize(W, innerHeight, false);
+  $("labels").innerHTML = cells.map((c, i) => {
+    const x = (i % cols) * cw, y = top + Math.floor(i / cols) * ch;
+    return `<div style="left:${x}px;top:${y + ch - 20}px;width:${cw}px"><b>${c.name}</b> · ${c.model.partCount}p · ${(c.tris / 1000).toFixed(1)}k▲</div>`;
+  }).join("");
+}
+addEventListener("resize", layout);
+
+const cam = new THREE.PerspectiveCamera(32, 1, 0.05, 200);
+function frame(t) {
+  requestAnimationFrame(frame);
+  renderer.setScissorTest(false); renderer.setClearColor(0x11141a); renderer.clear(); renderer.setScissorTest(true);
+  cells.forEach((c, i) => {
+    const x = (i % cols) * cw, yTop = top + Math.floor(i / cols) * ch;
+    const y = innerHeight - yTop - ch;
+    renderer.setViewport(x, y, cw, ch - 18); renderer.setScissor(x, y, cw, ch - 18);
+    const a = state.angle != null ? THREE.MathUtils.degToRad(state.angle) : state.spin ? t * 0.0004 : 0.6;
+    c.holder.rotation.y = a;
+    const size = Math.max(c.model.bound * 1.05, 0.9);
+    const d = size * 2.6;
+    cam.aspect = cw / (ch - 18); cam.updateProjectionMatrix();
+    cam.position.set(d * 0.62, c.model.height * 0.5 + d * 0.55, d * 0.85);
+    cam.lookAt(0, c.model.height * 0.42, 0);
+    renderer.render(c.scene, cam);
+  });
+}
+
+watchModels(({ index: ix, specs: sp }) => {
+  index = ix; specs = sp;
+  const groups = [...new Set(Object.values(specs).map((s) => s.group))].sort();
+  $("group").innerHTML = groups.map((g) => `<option ${g === state.group ? "selected" : ""}>${g}</option>`).join("");
+  build();
+});
+$("group").onchange = (e) => { state.group = e.target.value; state.only = null; build(); };
+$("look").onchange = (e) => { state.look = e.target.value; build(); };
+$("team").onchange = (e) => { state.team = e.target.value; build(); };
+$("ink").onchange = (e) => { state.ink = e.target.checked; build(); };
+$("spin").onchange = (e) => { state.spin = e.target.checked; };
+requestAnimationFrame(frame);
+window.__sheet = { cells, state };
+</script>
+</body>
+</html>

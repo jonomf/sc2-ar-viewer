@@ -11,6 +11,7 @@
   h1 { font-size: 26px; margin: 0 0 4px; }
   h2 { font-size: 18px; margin: 34px 0 6px; color: #eef2f8; }
   p.lead, p.note { color: #9aa3b2; margin: 4px 0 14px; max-width: 760px; }
+  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
   a.card { display: block; background: #141922; border: 1px solid #222936; border-radius: 12px; overflow: hidden; color: inherit; text-decoration: none; }
   a.card:hover { border-color: #4a6db0; }
@@ -40,6 +41,18 @@ creep; <i>selected</i> shows only the building you hover, tap, select or pin in 
 <h2>Cameras and stats</h2>
 <div class="grid" id="cams"></div>
 
+<h2>Terran miniatures <span class="tag">new</span></h2>
+<p class="note">Every Terran unit remodelled at heroic miniature scale: bigger helmets, gauntlets and weapons,
+rounded armour, team colour on chests, pauldrons and skirts, amber canopies. New models for the alternate modes:
+<b>siege mode</b>, <b>Viking assault</b>, <b>Liberator defender</b>. <b>Turrets turn</b> toward what they're
+shooting (tanks, cyclones, missile turrets, the Planetary Fortress cannon), then drift back. Open the model sheet to turn them,
+switch looks and team modes, or try ink.</p>
+<div class="grid wide">
+  <a class="card" href="sheet.html?group=terran-unit&ink=1"><img src="prototypes/sheet_units.jpg" alt="" loading="lazy"><div><b>Units</b><span>21 units with ink outlines. The sheet turns them; untick “turn” to stop.</span></div></a>
+  <a class="card" href="sheet.html?group=terran-building&ink=1"><img src="prototypes/sheet_buildings.jpg" alt="" loading="lazy"><div><b>Buildings</b><span>Rounded edges on every building so they catch the drybrush highlight. The missile turret and fortress cannon turn.</span></div></a>
+  <a class="card" href="./?rec=Acropolis_LE__613_.sc2rec&at=10:26&outline=1"><img src="prototypes/game_tanks.jpg" alt="" loading="lazy"><div><b>In a game: tanks and turrets</b><span>One of your TvP games at a fight: sieged tanks and missile turrets track their targets.</span></div></a>
+</div>
+
 <h2>Painted miniatures</h2>
 <p class="note">The look is a shader and a palette over the same model specs, so every race gets it. Variants can be
 combined, e.g. <code>?look=painted&amp;outline=1&amp;bases=round&amp;chunky=1&amp;team=trim</code>.</p>
@@ -50,6 +63,7 @@ combined, e.g. <code>?look=painted&amp;outline=1&amp;bases=round&amp;chunky=1&am
   <li>Production holograms fill from the bottom as they progress; the ring goes clockwise from 12 o'clock.</li>
   <li>Animation (<code>anim=0</code> turns it off): units bob and lean while moving, air units hover, and buildings that
     are making something glow softly.</li>
+  <li><a href="sheet.html" style="color:#9cc2ff">Model sheet</a>: every model of a race side by side in the board's look; <code>?group=protoss-unit</code>, <code>&amp;team=trim</code>, <code>&amp;ink=1</code>.</li>
   <li>Ink outlines draw each model twice. Check <code>?perf</code> in the headset before making them the default.</li>
 </ul>
 </main>

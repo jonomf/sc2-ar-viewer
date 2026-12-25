@@ -4,16 +4,18 @@
   "group": "terran-unit",
   "footprint": 2,
   "radius": 0.75,
-  "notes": "Boxy dropship with a rounded nose, team flank panels and twin rear engine pods.",
+  "notes": "Boxy dropship: a round-nosed troop bay with a lit red-cross panel, team flanks, stubby wings with twin tilting engine pods, a rear ramp.",
   "parts": [
-    {"name": "fuselage", "shape": "box", "size": [0.65, 0.55, 1.25], "pos": [0, 0.4, 0], "mat": "hull", "bevel": 0.14},
-    {"name": "nose", "shape": "sphere", "radius": 0.32, "segments": 14, "pos": [0, 0.42, 0.6], "scale": [1, 0.85, 0.8], "mat": "hull"},
-    {"name": "canopy", "shape": "box", "size": [0.34, 0.12, 0.12], "pos": [0, 0.6, 0.72], "rot": [-25, 0, 0], "mat": "glass"},
-    {"name": "team flanks", "shape": "box", "size": [0.02, 0.28, 0.8], "pos": [0.33, 0.42, 0], "mat": "team", "mirror": "x"},
-    {"name": "engine pods", "shape": "cylinder", "radius": 0.14, "height": 0.55, "segments": 12, "pos": [0.42, 0.55, -0.5], "rot": [90, 0, 0], "mat": "hull", "mirror": "x"},
-    {"name": "engine glow", "shape": "cylinder", "radius": 0.1, "height": 0.03, "segments": 12, "pos": [0.42, 0.55, -0.79], "rot": [90, 0, 0], "mat": "light", "mirror": "x"},
-    {"name": "rear ramp", "shape": "box", "size": [0.44, 0.34, 0.03], "pos": [0, 0.32, -0.63], "mat": "dark"},
-    {"name": "skids", "shape": "box", "size": [0.05, 0.05, 1.0], "pos": [0.24, 0.1, 0], "mat": "metal", "mirror": "x"}
+    {"name": "bay", "shape": "box", "size": [0.62, 0.42, 1.1], "pos": [0, 0.42, -0.05], "mat": "hull", "bevel": 0.12},
+    {"name": "flanks", "shape": "box", "size": [0.03, 0.26, 0.8], "pos": [0.315, 0.42, -0.05], "mat": "team", "bevel": 0.01, "mirror": "x"},
+    {"name": "nose", "shape": "sphere", "radius": 0.3, "segments": 12, "pos": [0, 0.42, 0.48], "mat": "hull", "scale": [1, 0.72, 0.8]},
+    {"name": "cockpit", "shape": "box", "size": [0.36, 0.12, 0.08], "pos": [0, 0.55, 0.62], "mat": "glass", "bevel": 0.03},
+    {"name": "med light", "shape": "box", "size": [0.14, 0.04, 0.14], "pos": [0, 0.645, 0.1], "mat": "light", "bevel": 0.015},
+    {"name": "roof", "shape": "box", "size": [0.4, 0.06, 0.6], "pos": [0, 0.65, -0.15], "mat": "metal", "bevel": 0.02},
+    {"name": "wings", "shape": "box", "size": [0.34, 0.06, 0.26], "pos": [0.46, 0.46, -0.25], "mat": "hull", "bevel": 0.02, "mirror": "x"},
+    {"name": "engines", "shape": "cylinder", "radius": 0.13, "height": 0.42, "segments": 10, "pos": [0.62, 0.46, -0.25], "mat": "metal", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "engine glow", "shape": "cylinder", "radius": 0.09, "height": 0.04, "segments": 10, "pos": [0.62, 0.46, -0.47], "mat": "light", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "ramp", "shape": "wedge", "size": [0.5, 0.1, 0.22], "pos": [0, 0.26, -0.65], "mat": "dark", "rot": [0, 180, 0]}
   ],
   "detail": []
 }

@@ -1,0 +1,21 @@
+{
+  "name": "viking-assault",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Viking in assault mode: the fighter's booms fold down into two legs; the cockpit sits on top with twin gatling guns at the sides.",
+  "parts": [
+    {"name": "feet", "shape": "box", "size": [0.2, 0.08, 0.36], "pos": [0.26, 0.04, 0.06], "mat": "dark", "bevel": 0.03, "mirror": "x"},
+    {"name": "legs", "shape": "box", "size": [0.16, 0.5, 0.2], "pos": [0.26, 0.32, 0], "mat": "hull", "bevel": 0.05, "mirror": "x"},
+    {"name": "leg panels", "shape": "box", "size": [0.03, 0.3, 0.14], "pos": [0.345, 0.34, 0], "mat": "team", "bevel": 0.01, "mirror": "x"},
+    {"name": "hips", "shape": "box", "size": [0.5, 0.14, 0.32], "pos": [0, 0.6, 0], "mat": "dark", "bevel": 0.04},
+    {"name": "body", "shape": "box", "size": [0.54, 0.3, 0.6], "pos": [0, 0.82, 0], "mat": "hull", "bevel": 0.08},
+    {"name": "nose", "shape": "wedge", "size": [0.4, 0.16, 0.3], "pos": [0, 0.92, 0.38], "mat": "hull"},
+    {"name": "canopy", "shape": "box", "size": [0.28, 0.12, 0.26], "pos": [0, 1.0, 0.12], "mat": "glass", "bevel": 0.04},
+    {"name": "gun pods", "shape": "box", "size": [0.14, 0.14, 0.4], "pos": [0.36, 0.8, 0.18], "mat": "team", "bevel": 0.04, "mirror": "x"},
+    {"name": "gatlings", "shape": "cylinder", "radius": 0.05, "height": 0.3, "segments": 8, "pos": [0.36, 0.8, 0.5], "mat": "metal", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "engines", "shape": "box", "size": [0.2, 0.16, 0.2], "pos": [0.16, 0.84, -0.38], "mat": "vent", "bevel": 0.04, "mirror": "x"}
+  ],
+  "detail": []
+}

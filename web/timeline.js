@@ -162,7 +162,7 @@ export function setupTimeline(ctx) {
   const HOLO_CAP = 96;
   function holoFor(name) {
     const ml = ctx.modelByName(name);
-    const src = ml?.lo?.mesh?.geometry;
+    const src = ml?.holo?.geometry || ml?.lo?.mesh?.geometry;
     if (!src) return null;
     let h = holoMeshes.get(name);
     if (h && h.src !== src) { world.remove(h.mesh); h.mesh.material.dispose(); holoMeshes.delete(name); h = null; }   // models reloaded

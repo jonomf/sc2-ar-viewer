@@ -4,17 +4,33 @@
   "group": "terran-unit",
   "footprint": 2,
   "radius": 0.875,
-  "notes": "Tracked tank: low hull on two tread blocks, turret with a long cannon.",
+  "notes": "Tracked tank: wide tread pods with road wheels, a low hull with team side skirts; a turret (pivot) with a long cannon that turns toward its target.",
+  "pivots": {
+    "turret": {
+      "at": [
+        0,
+        0.7,
+        -0.08
+      ],
+      "aim": "target"
+    }
+  },
   "parts": [
-    {"name": "treads", "shape": "box", "size": [0.28, 0.36, 1.5], "pos": [0.42, 0.2, 0], "mat": "dark", "bevel": 0.08, "mirror": "x"},
-    {"name": "hull", "shape": "box", "size": [0.62, 0.26, 1.3], "pos": [0, 0.42, 0], "mat": "hull", "bevel": 0.05},
-    {"name": "glacis", "shape": "wedge", "size": [0.62, 0.1, 0.3], "pos": [0, 0.6, 0.5], "mat": "hull"},
-    {"name": "team side panels", "shape": "box", "size": [0.02, 0.16, 1.0], "pos": [0.57, 0.3, 0], "mat": "team", "mirror": "x"},
-    {"name": "turret", "shape": "box", "size": [0.56, 0.26, 0.6], "pos": [0, 0.68, -0.1], "mat": "hull", "bevel": 0.06},
-    {"name": "cannon", "shape": "cylinder", "radius": 0.07, "height": 1.0, "segments": 10, "pos": [0, 0.7, 0.6], "rot": [90, 0, 0], "mat": "metal"},
-    {"name": "muzzle brake", "shape": "box", "size": [0.16, 0.1, 0.1], "pos": [0, 0.7, 1.08], "mat": "dark"},
-    {"name": "hatch", "shape": "cylinder", "radius": 0.08, "height": 0.04, "segments": 10, "pos": [0.12, 0.83, -0.2], "mat": "metal"},
-    {"name": "antenna", "shape": "cylinder", "radius": 0.012, "height": 0.4, "segments": 4, "pos": [-0.2, 0.98, -0.3], "mat": "metal"}
+    {"name": "treads", "shape": "box", "size": [0.32, 0.34, 1.6], "pos": [0.47, 0.19, 0], "mat": "dark", "bevel": 0.1, "mirror": "x"},
+    {"name": "wheels", "shape": "cylinder", "radius": 0.11, "height": 0.04, "segments": 10, "pos": [0.64, 0.17, -0.5], "mat": "metal", "rot": [0, 0, 90], "repeat": {"count": 4, "step": [0, 0, 0.33]}, "mirror": "x"},
+    {"name": "tread guards", "shape": "box", "size": [0.36, 0.05, 1.5], "pos": [0.47, 0.38, 0], "mat": "hull", "bevel": 0.02, "mirror": "x"},
+    {"name": "skirts", "shape": "box", "size": [0.03, 0.14, 1.1], "pos": [0.66, 0.3, 0], "mat": "team", "bevel": 0.01, "mirror": "x"},
+    {"name": "hull", "shape": "box", "size": [0.66, 0.26, 1.36], "pos": [0, 0.44, 0], "mat": "hull", "bevel": 0.07},
+    {"name": "glacis", "shape": "wedge", "size": [0.66, 0.12, 0.34], "pos": [0, 0.63, 0.5], "mat": "hull"},
+    {"name": "engine deck", "shape": "box", "size": [0.5, 0.06, 0.4], "pos": [0, 0.6, -0.45], "mat": "vent", "bevel": 0.02},
+    {"name": "lights", "shape": "box", "size": [0.08, 0.05, 0.03], "pos": [0.22, 0.48, 0.69], "mat": "light", "mirror": "x"},
+    {"name": "turret", "shape": "box", "size": [0.6, 0.26, 0.66], "pos": [0, 0.72, -0.08], "mat": "hull", "bevel": 0.08, "pivot": "turret"},
+    {"name": "turret band", "shape": "box", "size": [0.61, 0.05, 0.67], "pos": [0, 0.66, -0.08], "mat": "team", "bevel": 0.02, "pivot": "turret"},
+    {"name": "mantlet", "shape": "box", "size": [0.24, 0.18, 0.12], "pos": [0, 0.73, 0.28], "mat": "metal", "bevel": 0.04, "pivot": "turret"},
+    {"name": "cannon", "shape": "cylinder", "radius": 0.075, "height": 1.0, "segments": 10, "pos": [0, 0.74, 0.8], "mat": "metal", "rot": [90, 0, 0], "pivot": "turret"},
+    {"name": "muzzle", "shape": "cylinder", "radius": 0.1, "height": 0.16, "segments": 10, "pos": [0, 0.74, 1.28], "mat": "dark", "rot": [90, 0, 0], "pivot": "turret"},
+    {"name": "hatch", "shape": "cylinder", "radius": 0.09, "height": 0.05, "segments": 10, "pos": [0.13, 0.87, -0.2], "mat": "metal", "pivot": "turret"},
+    {"name": "antenna", "shape": "cylinder", "radius": 0.012, "height": 0.42, "segments": 4, "pos": [-0.22, 1.05, -0.32], "mat": "metal", "pivot": "turret"}
   ],
   "detail": []
 }

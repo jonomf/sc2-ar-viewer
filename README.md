@@ -105,6 +105,7 @@ Diagnostics: `--diag-maps` shows the maps SC2 sees and tries several ways of loa
 - `replay_events.py`: reads a replay's event logs (no SC2 needed): timeline markers, and `timeline()` (every player's camera, production, upgrades, stats). Try `python replay_events.py game.SC2Replay` or `python replay_events.py timeline game.SC2Replay`.
 - `web/timeline.js`: draws the timeline: camera outlines, production holograms / icons / rings, stats.
 - `web/prototypes.html`, `web/recordings.html`: the prototypes menu and the recordings list.
+- `web/sheet.html`: every model of a group side by side in the board's look (`?group=terran-unit&ink=1&team=trim`, `&pose=turret=40` to check a pivot).
 - `web/data/sc2data.json`: SC2's build and research times (`bridge.py --dump-data`).
 - `supervisor.py`: keeps the bridge running and restarts it when code or `control.json` changes.
 - `web/main.js`: the scene, terrain mesh, instanced units, HUD and network code.

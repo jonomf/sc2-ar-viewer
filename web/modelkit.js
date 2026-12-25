@@ -13,6 +13,8 @@
 //     "radius": 0.375,                // optional: the SC2 radius it was designed at (units); else footprint/2 + 0.25
 //     "extends": "headquarters",      // optional: start from another model's parts (variants)
 //     "hide": ["roof vents"],         // optional, with extends: drop these named parts from the base
+//     "pivots": { "turret": { "at": [0, 0.7, 0] } },  // optional: named parts that turn on their own around "at"
+//                                     // (the board aims them at what the unit is shooting)
 //     "notes": "free text",
 //     "parts": [ PART, ... ],         // built in Three.js AND Blender
 //     "detail": [ PART, ... ]         // Blender-only extras (cutouts, greebles); Three.js skips these
@@ -33,6 +35,7 @@
 //     "mirror": "x" | "z" | "xz"      // also place a mirrored copy (or three)
 //     "repeat": { "count": 4, "step": [dx, dy, dz] }   // a row of copies
 //     "radial": 4                     // copies spun around the Y axis (count includes the original)
+//     "pivot": "turret"               // this part belongs to that pivot (see "pivots" above)
 //     "name":  "optional label"
 // ---------------------------------------------------------------------------------------------
 import * as THREE from "three";
@@ -77,7 +80,7 @@ export const TEAM_MAT = "team";
 //   chunky: true — heroic miniature proportions for units (wider, a touch shorter)
 //   bases:  "round" — units stand on round bases with a team-coloured rim (drawn by the board)
 export const PAINTED = {
-  hull:   0xa9aeb3, dark: 0x34373f, metal: 0xbdb5a3, hazard: 0xe8ac24, vent: 0x1f2126,
+  hull:   0xa9aeb3, dark: 0x34373f, metal: 0x9da4ad, hazard: 0xe8ac24, vent: 0x1f2126,
   flesh:  0xa25670, carapace: 0x4d2b48, chitin: 0xe0cb9c,
   gold:   0xeab64a, ivory: 0xf1e6c8, void: 0x33264f,
 };
@@ -95,7 +98,9 @@ function partGeometry(p, lod = 0) {
     case "box": {
       const [w, h, d] = p.size || [1, 1, 1];
       const b = lod ? 0 : Math.min(p.bevel || 0, Math.min(w, h, d) / 2 - 1e-3);
-      return b > 0.005 ? new RoundedBoxGeometry(w, h, d, 2, b) : new THREE.BoxGeometry(w, h, d);
+      // one segment per rounded edge is plenty at miniature scale (two only on big, very round boxes)
+      const segs = p.bevelSegments ?? (b > 0.08 && Math.min(w, h, d) > 0.4 ? 2 : 1);
+      return b > 0.005 ? new RoundedBoxGeometry(w, h, d, segs, b) : new THREE.BoxGeometry(w, h, d);
     }
     case "wedge": {
       const [w, h, d] = p.size || [1, 1, 1];
@@ -160,11 +165,20 @@ function placements(p) {
 export function buildModel(spec, { lod = 0, chunky = false } = {}) {
   const squash = chunky && (spec.kind || "building") === "unit" ? new THREE.Matrix4().makeScale(1.18, 0.9, 1.18) : null;
   const byMat = new Map();
+  // parts with "pivot": "<name>" also go into that pivot's own set, so the board can turn them on their own
+  // (spec.pivots: { "<name>": { "at": [x, y, z], "aim": "target" } } — at is the point it turns around)
+  const pivotDefs = spec.pivots || {};
+  const byPivot = new Map();   // "" (the body) or a pivot name -> Map(mat -> geometries)
   const m4 = new THREE.Matrix4();
   let partCount = 0;
   const tiny = (spec.footprint || 3) * 0.045;   // lod 1 drops parts smaller than this (cells)
   (spec.parts || []).forEach((p, idx) => {
     if (lod && partSize(p) < tiny) return;
+    // buildings: sharp boxes get a small bevel, so they catch the drybrush highlight like a cast miniature
+    if (p.shape === "box" && p.bevel == null && (spec.kind || "building") === "building" && spec.autoBevel !== false) {
+      const md = Math.min(...(p.size || [1, 1, 1]));
+      if (md > 0.15) p = { ...p, bevel: Math.min(0.06, md * 0.12) };
+    }
     let base;
     try { base = partGeometry(p, lod); }
     catch (err) { throw new Error(`${spec.name || "model"} part ${idx}${p.name ? ` (${p.name})` : ""}: ${err.message}`); }
@@ -177,6 +191,13 @@ export function buildModel(spec, { lod = 0, chunky = false } = {}) {
       const mat = MATERIALS[p.mat] ? p.mat : "hull";
       if (!byMat.has(mat)) byMat.set(mat, []);
       byMat.get(mat).push(g);
+      if (spec.pivots) {
+        const pv = p.pivot && pivotDefs[p.pivot] ? p.pivot : "";
+        if (!byPivot.has(pv)) byPivot.set(pv, new Map());
+        const pm = byPivot.get(pv);
+        if (!pm.has(mat)) pm.set(mat, []);
+        pm.get(mat).push(g.clone());
+      }
       partCount++;
     }
     base.dispose();
@@ -191,8 +212,21 @@ export function buildModel(spec, { lod = 0, chunky = false } = {}) {
     groups.push({ mat, geometry });
   }
   const footprint = spec.footprint || 3;
+  let pivots = null;
+  if (spec.pivots) {
+    pivots = [];
+    for (const [name, pm] of byPivot) {
+      const gs = [];
+      for (const [mat, list] of pm) { gs.push({ mat, geometry: mergeGeometries(list, false) }); list.forEach((g) => g.dispose()); }
+      const def = pivotDefs[name] || {};
+      const at = new THREE.Vector3(...(def.at || [0, 0, 0]));
+      if (squash) at.applyMatrix4(squash);
+      pivots.push({ name, at: at.toArray(), aim: def.aim || "target", range: def.range ?? 180, groups: gs });
+    }
+    pivots.sort((x, y) => (x.name ? 1 : 0) - (y.name ? 1 : 0));   // the body first
+  }
   return { name: spec.name, kind: spec.kind || "building", group: spec.group || "", footprint,
-           radius: spec.radius || footprint / 2 + 0.25, groups, height: box.isEmpty() ? 1 : box.max.y, partCount };
+           radius: spec.radius || footprint / 2 + 0.25, groups, pivots, height: box.isEmpty() ? 1 : box.max.y, partCount };
 }
 
 function partSize(p) {
@@ -372,4 +406,20 @@ export function watchModels(onChange, { base = "models/", interval = 1200, bridg
   }
   tick();
   return () => { stopped = true; clearTimeout(timer); };
+}
+
+// The matrix a pivot's instance adds after the unit's own: turn by yaw (radians) around the pivot point.
+const _pt = new THREE.Matrix4(), _pr = new THREE.Matrix4(), _pb = new THREE.Matrix4();
+export function pivotMatrix(at, yaw, out = new THREE.Matrix4()) {
+  _pt.makeTranslation(at[0], at[1], at[2]); _pr.makeRotationY(yaw); _pb.makeTranslation(-at[0], -at[1], -at[2]);
+  return out.multiplyMatrices(_pt, _pr).multiply(_pb);
+}
+// For previews: set each pivot mesh's single instance to its pose ({ name: yaw }).
+export function poseModel(meshes, pose = {}) {
+  for (const m of meshes) {
+    const pv = m.userData.pivot;
+    if (!pv?.name) continue;
+    m.setMatrixAt(0, pivotMatrix(pv.at, pose[pv.name] || 0));
+    m.instanceMatrix.needsUpdate = true;
+  }
 }

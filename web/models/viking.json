@@ -4,16 +4,18 @@
   "group": "terran-unit",
   "footprint": 2,
   "radius": 0.75,
-  "notes": "Twin-boom jet fighter with wing missile pods.",
+  "notes": "Viking fighter: a cockpit pod between two long engine booms, swept wings with team tips, missile racks under the wings, glowing engine exhausts.",
   "parts": [
-    {"name": "fuselage", "shape": "box", "size": [0.3, 0.22, 1.1], "pos": [0, 0.25, 0], "mat": "hull", "bevel": 0.06},
-    {"name": "nose", "shape": "wedge", "size": [0.3, 0.22, 0.3], "pos": [0, 0.25, 0.68], "mat": "hull"},
-    {"name": "canopy", "shape": "box", "size": [0.2, 0.1, 0.32], "pos": [0, 0.4, 0.25], "mat": "glass", "bevel": 0.04},
-    {"name": "wings", "shape": "box", "size": [0.7, 0.05, 0.42], "pos": [0.48, 0.22, -0.05], "mat": "team", "mirror": "x"},
-    {"name": "missile pods", "shape": "box", "size": [0.12, 0.12, 0.5], "pos": [0.7, 0.18, 0.02], "mat": "metal", "bevel": 0.03, "mirror": "x"},
-    {"name": "booms", "shape": "box", "size": [0.08, 0.08, 0.5], "pos": [0.28, 0.24, -0.55], "mat": "hull", "mirror": "x"},
-    {"name": "tail fins", "shape": "box", "size": [0.04, 0.26, 0.2], "pos": [0.28, 0.38, -0.72], "mat": "hull", "mirror": "x"},
-    {"name": "engines", "shape": "cylinder", "radius": 0.08, "height": 0.04, "segments": 10, "pos": [0, 0.25, -0.56], "rot": [90, 0, 0], "mat": "light"}
+    {"name": "fuselage", "shape": "box", "size": [0.3, 0.22, 0.9], "pos": [0, 0.4, 0.05], "mat": "hull", "bevel": 0.07},
+    {"name": "nose", "shape": "wedge", "size": [0.3, 0.16, 0.3], "pos": [0, 0.45, 0.62], "mat": "hull"},
+    {"name": "canopy", "shape": "box", "size": [0.2, 0.12, 0.3], "pos": [0, 0.56, 0.25], "mat": "glass", "bevel": 0.05},
+    {"name": "booms", "shape": "box", "size": [0.18, 0.18, 1.1], "pos": [0.34, 0.38, -0.08], "mat": "hull", "bevel": 0.06, "mirror": "x"},
+    {"name": "boom stripes", "shape": "box", "size": [0.19, 0.04, 0.5], "pos": [0.34, 0.48, 0.1], "mat": "team", "bevel": 0.015, "mirror": "x"},
+    {"name": "wings", "shape": "box", "size": [0.6, 0.04, 0.34], "pos": [0.6, 0.36, -0.1], "mat": "hull", "bevel": 0.015, "rot": [0, 22, 0], "mirror": "x"},
+    {"name": "wing tips", "shape": "box", "size": [0.08, 0.05, 0.24], "pos": [0.88, 0.36, -0.2], "mat": "team", "bevel": 0.015, "rot": [0, 22, 0], "mirror": "x"},
+    {"name": "missiles", "shape": "cylinder", "radius": 0.035, "height": 0.34, "segments": 6, "pos": [0.62, 0.3, 0.02], "mat": "metal", "rot": [90, 0, 0], "mirror": "x", "repeat": {"count": 2, "step": [0.1, 0, 0]}},
+    {"name": "exhausts", "shape": "cylinder", "radius": 0.07, "height": 0.06, "segments": 8, "pos": [0.34, 0.38, -0.66], "mat": "light", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "tail fins", "shape": "box", "size": [0.03, 0.18, 0.24], "pos": [0.34, 0.54, -0.52], "mat": "hull", "bevel": 0.01, "mirror": "x"}
   ],
   "detail": []
 }

@@ -1,0 +1,22 @@
+{
+  "name": "liberator-ag",
+  "kind": "unit",
+  "group": "terran-unit",
+  "footprint": 2,
+  "radius": 0.75,
+  "notes": "Defender mode: the same wing with the ventral turret lowered and its long cannon angled down at the ground target circle.",
+  "parts": [
+    {"name": "wing", "shape": "box", "size": [1.5, 0.12, 0.62], "pos": [0, 0.5, -0.05], "mat": "hull", "bevel": 0.05},
+    {"name": "leading edge", "shape": "wedge", "size": [1.5, 0.1, 0.24], "pos": [0, 0.55, 0.36], "mat": "hull"},
+    {"name": "wing stripes", "shape": "box", "size": [0.5, 0.05, 0.3], "pos": [0.48, 0.58, -0.05], "mat": "team", "bevel": 0.015, "mirror": "x"},
+    {"name": "cockpit", "shape": "box", "size": [0.3, 0.18, 0.4], "pos": [0, 0.66, 0.15], "mat": "hull", "bevel": 0.07},
+    {"name": "canopy", "shape": "box", "size": [0.22, 0.08, 0.2], "pos": [0, 0.76, 0.22], "mat": "glass", "bevel": 0.03},
+    {"name": "nacelles", "shape": "cylinder", "radius": 0.16, "height": 0.7, "segments": 10, "pos": [0.62, 0.5, -0.05], "mat": "metal", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "exhausts", "shape": "cylinder", "radius": 0.11, "height": 0.04, "segments": 10, "pos": [0.62, 0.5, -0.41], "mat": "light", "rot": [90, 0, 0], "mirror": "x"},
+    {"name": "turret mount", "shape": "cylinder", "radius": 0.08, "height": 0.2, "segments": 8, "pos": [0, 0.32, 0.05], "mat": "dark"},
+    {"name": "turret disk", "shape": "cylinder", "radius": 0.24, "height": 0.12, "segments": 12, "pos": [0, 0.2, 0.05], "mat": "dark"},
+    {"name": "turret ring", "shape": "torus", "radius": 0.24, "tube": 0.03, "segments": 14, "pos": [0, 0.2, 0.05], "mat": "team"},
+    {"name": "cannon", "shape": "cylinder", "radius": 0.06, "height": 0.6, "segments": 8, "pos": [0, 0.1, 0.32], "mat": "metal", "rot": [60, 0, 0]}
+  ],
+  "detail": []
+}

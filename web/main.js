@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { setupXR } from "./xr.js";
 import { setupCommands } from "./command.js";
 import { setupScreen } from "./screen.js";
-import { buildModel, mergeModel, makeBoardMaterial, modelScale, watchModels } from "./modelkit.js";
+import { buildModel, mergeModel, makeBoardMaterial, pivotMatrix, modelScale, watchModels } from "./modelkit.js";
 import { setupEffects } from "./effects.js";
 import { createPlayer } from "./recording.js";
 import { setupTimeline } from "./timeline.js";
@@ -276,8 +276,10 @@ const modelLayers = new Map();    // model name -> { model, meshes: [{ mesh, tea
 function rebuildModels(arg) {
   lastModels = arg;
   const { index, specs } = arg, errors = [...arg.errors];
-  for (const { meshes } of modelLayers.values())
-    for (const { mesh, outline } of meshes) { world.remove(mesh); if (outline) { world.remove(outline); outline.material.dispose(); } mesh.geometry.dispose(); mesh.dispose(); }
+  for (const { all, holo } of modelLayers.values()) {
+    for (const { mesh, outline } of all) { world.remove(mesh); if (outline) { world.remove(outline); outline.material.dispose(); } mesh.geometry.dispose(); mesh.dispose(); }
+    holo?.geometry.dispose();
+  }
   modelLayers.clear();
   modelTypes = index?.types || {};
   for (const [name, spec] of Object.entries(specs)) {
@@ -285,9 +287,11 @@ function rebuildModels(arg) {
     try { model = buildModel(spec, { chunky: LOOK.chunky }); } catch (e) { errors.push(e.message); continue; }
     let far;
     try { far = buildModel(spec, { lod: 1, chunky: LOOK.chunky }); } catch { far = model; }
-    // two meshes per model: full detail for units you're close to, a cheap one for the rest
-    const meshes = [model, far].map((m) => {
-      const geometry = mergeModel(m, LOOK);
+    // two meshes per model: full detail for units you're close to, a cheap one for the rest.
+    // Models with pivots (a tank's turret) get one more mesh per pivot, turned on its own each frame.
+    const all = [];
+    const makeEntry = (m, groups) => {
+      const geometry = mergeModel({ ...m, groups }, LOOK);
       geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array(MODEL_CAP * 4), 4).setUsage(THREE.DynamicDrawUsage));
       const mesh = new THREE.InstancedMesh(geometry, makeBoardMaterial(LOOK), MODEL_CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -296,19 +300,31 @@ function rebuildModels(arg) {
       mesh.frustumCulled = false;
       mesh.count = 0; mesh.visible = false;
       world.add(mesh);
-      return { mesh, tint: geometry.attributes.aTint };
+      const e = { mesh, tint: geometry.attributes.aTint };
+      all.push(e);
+      return e;
+    };
+    const meshes = [model, far].map((m) => {
+      if (!m.pivots) return makeEntry(m, m.groups);
+      const body = makeEntry(m, m.pivots[0].name ? [] : m.pivots[0].groups);
+      body.pivots = m.pivots.filter((pv) => pv.name).map((pv) => ({ ...makeEntry(m, pv.groups), at: pv.at, aim: pv.aim, name: pv.name }));
+      return body;
     });
     // ink outline: the same instances drawn again, back faces pushed out along the normals, in near-black
-    if (LOOK.outline) for (const L of meshes) {
+    if (LOOK.outline) for (const L of all) {
       const o = new THREE.InstancedMesh(L.mesh.geometry, outlineMaterial(model.height), MODEL_CAP);
       o.instanceMatrix = L.mesh.instanceMatrix;
       o.frustumCulled = false; o.count = 0; o.visible = false;
       world.add(o);
       L.outline = o;
     }
-    if (far !== model) far.groups.forEach((g) => g.geometry.dispose());
-    model.groups.forEach((g) => g.geometry.dispose());
-    modelLayers.set(name, { model, meshes, hi: meshes[0], lo: meshes[1] });
+    // holograms (production) want the whole model in one piece
+    const holo = model.pivots ? { geometry: mergeModel(far, LOOK) } : null;
+    for (const m of new Set([model, far])) {
+      m.groups.forEach((g) => g.geometry.dispose());
+      m.pivots?.forEach((pv) => pv.groups.forEach((g) => g.geometry.dispose()));
+    }
+    modelLayers.set(name, { model, meshes, all, holo, hi: meshes[0], lo: meshes[1] });
   }
   const el = document.getElementById("modelerr");
   if (el) el.textContent = errors.length ? "Model errors: " + errors.join(" · ") : "";
@@ -378,12 +394,15 @@ const hiPos = new THREE.Vector3(), camLocal = new THREE.Vector3();
 const flashes = new Map(); // id -> time the hit flash ends
 const LOD_NEAR = 0.012;    // unit radius / distance above which the full-detail model is used
 
+let lastRenderAt = 0;
 function render() {
   const now = performance.now();
+  const dtSec = Math.min(0.1, (now - (lastRenderAt || now)) / 1000);
+  lastRenderAt = now;
   renderDt = Math.min(100, now - renderAt); renderAt = now;
   advanceClock(now);
   for (const k in layers) layers[k].count = 0;
-  for (const { meshes } of modelLayers.values()) for (const { mesh } of meshes) mesh.count = 0;
+  for (const { all } of modelLayers.values()) for (const { mesh } of all) mesh.count = 0;
   const pair = framePair();
   // camera position in SC2 world-group coords, and how big one world unit is in metres (LOD test)
   world.updateWorldMatrix(true, false);
@@ -485,6 +504,28 @@ function render() {
         const work = LOOK.anim && cat === "struct" && busy.has(id) ? 0.06 + 0.05 * Math.sin(now * 0.004 + id) : 0;
         L.tint.setXYZW(mesh.count, tint.r, tint.g, tint.b, Math.max(flash, work));
         mesh.count++;
+        if (L.pivots) {
+          // turrets turn toward what the unit is shooting (its reported target, or the attacker we guessed
+          // for the damage), and drift back to the front when it stops
+          let want = 0;
+          const tid = row[10] || aimAt.get(id)?.to;
+          const tu = tid && units.get(tid);
+          if (tu?.pos && (row[10] || aimAt.get(id).until > now)) {
+            const a = Math.atan2(tu.pos[0] - x, -(tu.pos[1] - y)) - tmp.rotation.y;
+            want = Math.atan2(Math.sin(a), Math.cos(a));
+          }
+          let cur = u.turret ?? 0;
+          let dlt = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+          cur += Math.sign(dlt) * Math.min(Math.abs(dlt), dtSec * 3.2);
+          u.turret = cur;
+          for (const P of L.pivots) {
+            if (P.mesh.count >= MODEL_CAP) continue;
+            pivotMatrix(P.at, LOOK.anim ? cur : 0, pivotM).premultiply(tmp.matrix);
+            P.mesh.setMatrixAt(P.mesh.count, pivotM); P.mesh.setColorAt(P.mesh.count, color);
+            P.tint.setXYZW(P.mesh.count, tint.r, tint.g, tint.b, flash);
+            P.mesh.count++;
+          }
+        }
       }
       top = ml.model.height * tmp.scale.y;
     } else {
@@ -528,7 +569,7 @@ function render() {
     if (L.instanceColor) L.instanceColor.needsUpdate = true;
   }
   // empty meshes are hidden so they cost nothing (not even a skipped draw in each pass and eye)
-  for (const { meshes } of modelLayers.values()) for (const { mesh, tint: tA, outline } of meshes) {
+  for (const { all } of modelLayers.values()) for (const { mesh, tint: tA, outline } of all) {
     if (outline) { outline.count = mesh.count; outline.visible = mesh.count > 0; }
     mesh.visible = mesh.count > 0;
     if (!mesh.count) continue;
@@ -660,6 +701,8 @@ function unitPoint(id, out, h = 0.5) {
   const [x, y, Y, r] = u.pos;
   return out.set(x, Y + Math.min(u.top ?? r, r * 2) * h, -y);
 }
+const aimAt = new Map();   // unit id -> { to: what it's shooting, until } (turrets aim at it)
+const pivotM = new THREE.Matrix4();
 const fxStats = { frames: 0, fires: 0, hits: 0, guessed: 0, deaths: 0, tracers: 0 };
 function playEvents(ev) {
   const now = performance.now();
@@ -667,6 +710,7 @@ function playEvents(ev) {
   fxStats.guessed += ev.hits.filter((h) => h[1]).length;
   const hit = new Set();
   for (const [from, to, owner] of ev.fires) {
+    aimAt.set(from, { to, until: now + 2500 });
     if (!unitPoint(from, fxA) || !unitPoint(to, fxB)) continue;
     fxColor.setHex(TRACER[owner] ?? 0xffffff);
     if (fxA.distanceTo(fxB) < 2.2) fx.spark(fxB, fxColor, 0.45);  // melee
@@ -677,6 +721,7 @@ function playEvents(ev) {
     flashes.set(id, now + 140);
     if (hit.has(id) || !by) continue;
     // nobody reported shooting it (enemy units don't report targets): streak from the likely attacker
+    aimAt.set(by, { to: id, until: now + 2500 });
     const o = ev.owner.get(by) ?? 0;
     if (!unitPoint(by, fxA) || !unitPoint(id, fxB)) continue;
     fxColor.setHex(TRACER[o] ?? 0xffffff);
